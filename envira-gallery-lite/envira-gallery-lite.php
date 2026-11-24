@@ -5,7 +5,7 @@
  * Description: Envira Gallery is a fast, easy and powerful gallery builder with lightbox, masonry and grid layouts, albums, videos, and responsive displays and more
  * Author:      Envira Gallery Team
  * Author URI:  http://enviragallery.com
- * Version:     1.17.0
+ * Version:     1.17.1
  * Requires at least: 6.3
  * Requires PHP: 7.0
  * Text Domain: envira-gallery-lite
@@ -73,7 +73,7 @@ if ( ! class_exists( 'Envira_Gallery_Lite' ) ) :
 		 *
 		 * @var string
 		 */
-		public $version = '1.17.0';
+		public $version = '1.17.1';
 
 
 		/**

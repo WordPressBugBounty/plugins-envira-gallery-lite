@@ -23,8 +23,10 @@
           // Create it if it doesn't exists
           if ($imgCaption === null) {
 
-            var caption = $image.data('envira-caption');
-            if ( caption !== undefined && typeof caption === 'string' ) {
+            // Read the raw attribute: .data() turns a title such as "101", "true", "null" or "[1]"
+            // into a number, boolean, null or JSON, which isValidCaption() rejects (no length).
+            var caption = $image.attr('data-envira-caption');
+            if ( typeof caption === 'string' ) {
                 caption = caption.replace('<', '&lt;');
             }
 
