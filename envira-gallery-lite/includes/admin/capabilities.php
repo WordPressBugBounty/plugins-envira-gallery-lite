@@ -37,9 +37,12 @@ class Envira_Capabilities {
 	/**
 	 * Current permission policy migration. Bump to re-apply the policy once more on upgrade.
 	 *
+	 * 1: drop the capabilities the saved policy does not grant (1.16.4).
+	 * 2: give back the capabilities the saved policy grants but version 1 took away (#383).
+	 *
 	 * @since 1.16.3
 	 */
-	const POLICY_VERSION = 1;
+	const POLICY_VERSION = 2;
 
 	/**
 	 * Roles the capability bootstrap copies gallery capabilities onto.
@@ -282,7 +285,9 @@ class Envira_Capabilities {
 	 * @return void
 	 */
 	public static function maybe_upgrade_permissions() {
-		if ( (int) get_option( self::POLICY_VERSION_OPTION, 0 ) >= self::POLICY_VERSION ) {
+		$version = (int) get_option( self::POLICY_VERSION_OPTION, 0 );
+
+		if ( $version >= self::POLICY_VERSION ) {
 			return;
 		}
 
@@ -297,9 +302,16 @@ class Envira_Capabilities {
 
 		self::save_default_permissions();
 
-		// Remove only. A capability the policy grants but the role lacks was taken away on
-		// purpose, for example a Deny set with Members, so it is not added back.
-		self::apply_permission_policy( false );
+		// Version 1 already removed what the policy does not grant: on those sites anything granted
+		// outside the Permissions screen since then was granted on purpose, so it is not removed again.
+		if ( $version < 1 ) {
+			self::apply_permission_policy( false );
+		}
+
+		// Version 1 only removed, so where the saved policy and the roles disagreed it stripped
+		// capabilities the policy grants, for example Editor's publish_envira_galleries, and nothing
+		// gave them back until the Permissions screen was saved again (#383).
+		self::grant_policy_capabilities();
 
 		// The current user's capabilities were read from the roles before init. Re-read them so
 		// this request is not authorised with the removed ones.
@@ -323,12 +335,52 @@ class Envira_Capabilities {
 	 */
 	private static function save_default_permissions() {
 		foreach ( Envira_Permissions::get_default_roles() as $permission => $allowed ) {
-			if ( false === get_option( $permission, false ) ) {
+			$saved = maybe_unserialize( get_option( $permission, false ) );
+
+			// An empty or non-list value is not a policy anyone saved (the Permissions screen skips
+			// an empty field), and the policy would read it as "no role" and strip every role.
+			if ( ! is_array( $saved ) || empty( $saved ) ) {
 				update_option( $permission, maybe_serialize( $allowed ) );
 			}
 		}
 
 		update_option( 'envira_permissions_default', 'yes' );
+	}
+
+	/**
+	 * Gives the roles the bootstrap copies capabilities onto the capabilities their saved permissions grant.
+	 *
+	 * Only capabilities the role has no entry for: a capability stored as false is a Deny, for
+	 * example one set with Members, and stays. Roles a permission does not list get nothing.
+	 *
+	 * @since 1.17.2
+	 *
+	 * @return void
+	 */
+	private static function grant_policy_capabilities() {
+		$permissions = new Envira_Permissions();
+
+		foreach ( $permissions->map_permissions() as $permission => $capabilities ) {
+			$allowed = maybe_unserialize( get_option( $permission, false ) );
+
+			if ( ! is_array( $allowed ) ) {
+				continue;
+			}
+
+			foreach ( self::$roles as $role_name ) {
+				$role = get_role( $role_name );
+
+				if ( 'administrator' === $role_name || ! is_object( $role ) || ! in_array( $role_name, $allowed, true ) ) {
+					continue;
+				}
+
+				foreach ( $capabilities as $capability ) {
+					if ( ! array_key_exists( $capability, $role->capabilities ) ) {
+						$role->add_cap( $capability );
+					}
+				}
+			}
+		}
 	}
 
 	/**

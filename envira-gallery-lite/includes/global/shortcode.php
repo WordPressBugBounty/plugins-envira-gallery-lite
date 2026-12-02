@@ -76,6 +76,17 @@ class Envira_Gallery_Shortcode {
 	public $counter = 1;
 
 	/**
+	 * Random per-request token for each gallery ID, printed on the gallery
+	 * markup and required by the init script's selectors, so markup from
+	 * other content that reuses the predictable gallery ID is never initialised.
+	 *
+	 * @since 1.16.5
+	 *
+	 * @var array
+	 */
+	public $instance_tokens = [];
+
+	/**
 	 * Holds image URLs for indexing.
 	 *
 	 * @since 1.0.0
@@ -319,7 +330,7 @@ class Envira_Gallery_Shortcode {
 		$gallery = apply_filters( 'envira_gallery_output_start', $gallery, $this->gallery_data );
 
 		// Build out the gallery HTML.
-		$gallery .= '<div id="envira-gallery-wrap-' . sanitize_html_class( $this->gallery_data['id'] ) . '" class="' . $this->get_gallery_classes( $this->gallery_data ) . '" itemscope itemtype="https://schema.org/ImageGallery">';
+		$gallery .= '<div id="envira-gallery-wrap-' . sanitize_html_class( $this->gallery_data['id'] ) . '" data-envira-instance="' . esc_attr( $this->get_instance_token( $this->gallery_data['id'] ) ) . '" class="' . $this->get_gallery_classes( $this->gallery_data ) . '" itemscope itemtype="https://schema.org/ImageGallery">';
 		$gallery  = apply_filters( 'envira_gallery_output_before_container', $gallery, $this->gallery_data );
 
 		// Description.
@@ -352,7 +363,7 @@ class Envira_Gallery_Shortcode {
 			$justified_gallery_theme = $this->sanitize_justified_gallery_theme( $justified_gallery_theme );
 		}
 
-		$gallery .= '<div' . $opacity_insert . ' data-row-height="' . esc_attr( $row_height ) . '" data-gallery-theme="' . esc_attr( $justified_gallery_theme ) . '" id="envira-gallery-' . sanitize_html_class( $this->gallery_data['id'] ) . '" class="envira-gallery-public ' . $extra_css . ' envira-gallery-' . sanitize_html_class( $this->get_config( 'columns', $this->gallery_data ) ) . '-columns envira-clear' . ( $this->get_config( 'isotope', $this->gallery_data ) ? ' enviratope' : '' ) . ( $this->get_config( 'css_animations', $this->gallery_data ) ? ' envira-gallery-css-animations' : '' ) . '" data-envira-columns="' . esc_attr( $this->get_config( 'columns', $this->gallery_data ) ) . '">';
+		$gallery .= '<div' . $opacity_insert . ' data-row-height="' . esc_attr( $row_height ) . '" data-gallery-theme="' . esc_attr( $justified_gallery_theme ) . '" id="envira-gallery-' . sanitize_html_class( $this->gallery_data['id'] ) . '" data-envira-instance="' . esc_attr( $this->get_instance_token( $this->gallery_data['id'] ) ) . '" class="envira-gallery-public ' . $extra_css . ' envira-gallery-' . sanitize_html_class( $this->get_config( 'columns', $this->gallery_data ) ) . '-columns envira-clear' . ( $this->get_config( 'isotope', $this->gallery_data ) ? ' enviratope' : '' ) . ( $this->get_config( 'css_animations', $this->gallery_data ) ? ' envira-gallery-css-animations' : '' ) . '" data-envira-columns="' . esc_attr( $this->get_config( 'columns', $this->gallery_data ) ) . '">';
 
 		// Start image loop.
 		foreach ( $data['gallery'] as $id => $item ) {
@@ -519,7 +530,11 @@ class Envira_Gallery_Shortcode {
 		$create_link = apply_filters( 'envira_gallery_create_link', $create_link, $data, $id, $item, $i, $this->is_mobile );
 
 		if ( $create_link ) {
-			$output .= '<a href="' . esc_url( $item['link'] ) . '" class="' . ( ( isset( $item['link_new_window'] ) && true === boolval( $item['link_new_window'] ) ) ? '' : 'envira-gallery-' . sanitize_html_class( $data['id'] ) . ' ' ) . 'envira-gallery-link" ' . $html5_attribute . '="enviragallery' . sanitize_html_class( $data['id'] ) . '" title="' . $title . '" data-envira-caption="' . $caption . '" data-envira-retina="' . ( isset( $item['lightbox_retina_image'] ) ? $item['lightbox_retina_image'] : '' ) . '" data-thumbnail="' . esc_url( $item['thumb'] ) . '"' . ( ( isset( $item['link_new_window'] ) && true === boolval( $item['link_new_window'] ) ) ? ' target="_blank"' : '' ) . ' ' . apply_filters( 'envira_gallery_output_link_attr', '', $id, $item, $data, $i ) . ' itemprop="contentUrl">';
+			// Our JS owns this click; Elementor's lightbox grabs any link to an
+			// image file unless it is opted out (#5183).
+			$elementor_optout = $this->get_config( 'lightbox_enabled', $data ) ? ' data-elementor-open-lightbox="no"' : '';
+
+			$output .= '<a href="' . esc_url( $item['link'] ) . '" class="' . ( ( isset( $item['link_new_window'] ) && true === boolval( $item['link_new_window'] ) ) ? '' : 'envira-gallery-' . sanitize_html_class( $data['id'] ) . ' ' ) . 'envira-gallery-link" ' . $html5_attribute . '="enviragallery' . sanitize_html_class( $data['id'] ) . '" title="' . $title . '" data-envira-caption="' . $caption . '" data-envira-retina="' . ( isset( $item['lightbox_retina_image'] ) ? $item['lightbox_retina_image'] : '' ) . '" data-thumbnail="' . esc_url( $item['thumb'] ) . '"' . $elementor_optout . ( ( isset( $item['link_new_window'] ) && true === boolval( $item['link_new_window'] ) ) ? ' target="_blank"' : '' ) . ' ' . apply_filters( 'envira_gallery_output_link_attr', '', $id, $item, $data, $i ) . ' itemprop="contentUrl">';
 		}
 
 		$output = apply_filters( 'envira_gallery_output_before_image', $output, $id, $item, $data, $i );
@@ -881,6 +896,47 @@ class Envira_Gallery_Shortcode {
 		return $gallery;
 	}
 
+	/**
+	 * Returns the random per-request instance token for a gallery ID.
+	 *
+	 * Every render of the same gallery in one request shares the token, so the
+	 * init script matches whichever render is printed. The gallery ID alone is
+	 * predictable and can be reused by other content on the page.
+	 *
+	 * @since 1.16.5
+	 *
+	 * @param int|string $gallery_id Gallery ID.
+	 * @return string Hex token prefixed with a letter.
+	 */
+	public function get_instance_token( $gallery_id ) {
+		$key = (string) $gallery_id;
+
+		if ( empty( $this->instance_tokens[ $key ] ) ) {
+			// Hex only, so the token is safe unquoted in a CSS attribute selector.
+			$this->instance_tokens[ $key ] = 'e' . bin2hex( random_bytes( 8 ) );
+		}
+
+		return $this->instance_tokens[ $key ];
+	}
+
+	/**
+	 * Returns the attribute selector that scopes init-script selectors to markup
+	 * this class printed, or an empty string when no markup was printed for the ID.
+	 *
+	 * @since 1.16.5
+	 *
+	 * @param int|string $gallery_id Gallery ID.
+	 * @return string
+	 */
+	public function get_instance_selector( $gallery_id ) {
+		$key = (string) $gallery_id;
+
+		if ( empty( $this->instance_tokens[ $key ] ) ) {
+			return '';
+		}
+
+		return '[data-envira-instance=' . $this->instance_tokens[ $key ] . ']';
+	}
 
 	/**
 	 * Outputs the gallery init script in the footer.
@@ -919,6 +975,22 @@ class Envira_Gallery_Shortcode {
 					?>
 					var envira_container_<?php echo intval( $data['id'] ); ?> = '';
 
+					<?php
+					/*
+					 * Selectors require the token this request printed on the gallery markup, so markup
+					 * from other content that reuses the gallery ID is never initialised. If the markup
+					 * came from a cache built in another request, its token differs: fall back to any
+					 * markup this plugin printed, or, for markup cached before tokens existed, to the
+					 * bare ID as before, rather than leave the gallery hidden. The lightbox binding
+					 * never uses this fallback: it always requires this request's token, because the
+					 * lightbox builds markup from a bound link's own href.
+					 */
+					?>
+					var envira_scope_<?php echo intval( $data['id'] ); ?> = '<?php echo esc_js( $this->get_instance_selector( $data['id'] ) ); ?>';
+					if ( envira_scope_<?php echo intval( $data['id'] ); ?> && ! document.querySelector( '#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> ) ) {
+						envira_scope_<?php echo intval( $data['id'] ); ?> = document.querySelector( '#envira-gallery-<?php echo intval( $data['id'] ); ?>[data-envira-instance]' ) ? '[data-envira-instance]' : '';
+					}
+
 					function envira_album_lazy_load_image($id) {
 
 						<?php if ( $this->get_config( 'lazy_loading', $data ) ) { ?>
@@ -946,7 +1018,7 @@ class Envira_Gallery_Shortcode {
 
 						?>
 
-						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>').enviraJustifiedGallery({
+						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').enviraJustifiedGallery({
 							rowHeight: <?php echo absint( $justified_row_height ); /* absint(), not esc_js(): emitted unquoted inside an options object, and esc_js() neutralizes quotes and backslashes but not commas, colons or parentheses - so "0,margins:(alert(1))" would render verbatim and run. Same reasoning as thumbnails_width/height. */ ?>,
 							maxRowHeight: -1,
 							waitThumbnailsLoad: true,
@@ -957,7 +1029,7 @@ class Envira_Gallery_Shortcode {
 
 						});
 
-						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>').justifiedGallery().on('jg.complete', function(e) {
+						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').justifiedGallery().on('jg.complete', function(e) {
 
 							envira_album_lazy_load_image(<?php echo intval( $data['id'] ); ?>);
 							$(window).scroll(function(event) {
@@ -967,7 +1039,7 @@ class Envira_Gallery_Shortcode {
 						});
 
 						$(document).on("envira_pagination_ajax_load_completed", function() {
-							$('#envira-gallery-<?php echo intval( $data['id'] ); ?>').justifiedGallery().on('jg.complete', function(e) {
+							$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').justifiedGallery().on('jg.complete', function(e) {
 
 								envira_album_lazy_load_image(<?php echo intval( $data['id'] ); ?>);
 								$(window).scroll(function(event) {
@@ -979,9 +1051,9 @@ class Envira_Gallery_Shortcode {
 
 						<?php if ( 'js-desaturate' === $gallery_theme || 'js-threshold' === $gallery_theme || 'js-blur' === $gallery_theme || 'js-vintage' === $gallery_theme ) : ?>
 
-							$('#envira-gallery-<?php echo intval( $data['id'] ); ?>').on('jg.complete', function(e) {
+							$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').on('jg.complete', function(e) {
 								if (navigator.userAgent.match(/msie/i) || $.browser.msie || navigator.appVersion.indexOf('Trident/') > 0) {
-									$('#envira-gallery-<?php echo intval( $data['id'] ); ?> img').each(function() {
+									$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + ' img').each(function() {
 										var keep_id = $(this).attr('id');
 										$(this).attr('id', keep_id + '-effects');
 										$(this).wrap('<div class="effect-wrapper" style="display:inline-block;width:' + this.width + 'px;height:' + this.height + 'px;">').clone().addClass('gotcolors').css({
@@ -1008,7 +1080,7 @@ class Envira_Gallery_Shortcode {
 
 										?>
 									});
-									$('#envira-gallery-<?php echo intval( $data['id'] ); ?> img').hover(
+									$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + ' img').hover(
 										function() {
 											$(this).stop().animate({
 												opacity: 1
@@ -1022,7 +1094,7 @@ class Envira_Gallery_Shortcode {
 									);
 								} else {
 
-									$('#envira-gallery-<?php echo intval( $data['id'] ); ?> img').hover(
+									$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + ' img').hover(
 										function() {
 											$(this).removeClass('envira-<?php echo esc_attr( $gallery_theme ); ?>');
 										},
@@ -1037,7 +1109,7 @@ class Envira_Gallery_Shortcode {
 
 						<?php endif; ?>
 
-						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>').css('opacity', '1');
+						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').css('opacity', '1');
 
 					<?php endif; ?>
 
@@ -1056,9 +1128,9 @@ class Envira_Gallery_Shortcode {
 						<?php
 						// Initialize Isotope.
 						?>
-						envira_isotopes['<?php echo intval( $data['id'] ); ?>'] = envira_container_<?php echo intval( $data['id'] ); ?> = $('#envira-gallery-<?php echo intval( $data['id'] ); ?>').masonry(envira_isotopes_config['<?php echo intval( $data['id'] ); ?>']);
+						envira_isotopes['<?php echo intval( $data['id'] ); ?>'] = envira_container_<?php echo intval( $data['id'] ); ?> = $('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').masonry(envira_isotopes_config['<?php echo intval( $data['id'] ); ?>']);
 
-						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>').on('layoutComplete',
+						$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').on('layoutComplete',
 							function(event, laidOutItems) {
 								envira_album_lazy_load_image(<?php echo intval( $data['id'] ); ?>);
 								$(window).scroll(function(event) {
@@ -1068,7 +1140,7 @@ class Envira_Gallery_Shortcode {
 						);
 
 						$(document).on("envira_pagination_ajax_load_completed", function() {
-							$('#envira-gallery-<?php echo intval( $data['id'] ); ?>').on('layoutComplete',
+							$('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').on('layoutComplete',
 								function(event, laidOutItems) {
 									envira_album_lazy_load_image(<?php echo intval( $data['id'] ); ?>);
 									$(window).scroll(function(event) {
@@ -1105,7 +1177,7 @@ class Envira_Gallery_Shortcode {
 						// Reduce to factor of 1.
 						$opacity = ( $opacity / 100 );
 						?>
-						envira_container_<?php echo intval( $data['id'] ); ?> = $('#envira-gallery-<?php echo intval( $data['id'] ); ?>').enviraImagesLoaded(function() {
+						envira_container_<?php echo intval( $data['id'] ); ?> = $('#envira-gallery-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').enviraImagesLoaded(function() {
 							$('.envira-gallery-item img').fadeTo('slow', <?php echo intval( $opacity ); ?>);
 						});
 						<?php
@@ -1412,7 +1484,7 @@ class Envira_Gallery_Shortcode {
 						if ( ! $lightbox_images ) {
 							// No lightbox images specified, so use images from DOM.
 							?>
-							envira_galleries['<?php echo intval( $data['id'] ); ?>'] = $('.envira-gallery-<?php echo intval( $data['id'] ); ?>').envirabox(envira_gallery_options);
+							envira_galleries['<?php echo intval( $data['id'] ); ?>'] = $('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?><?php echo esc_js( $this->get_instance_selector( $data['id'] ) ); ?> .envira-gallery-<?php echo intval( $data['id'] ); ?>').envirabox(envira_gallery_options);
 							<?php
 
 						} else {
@@ -1466,21 +1538,21 @@ class Envira_Gallery_Shortcode {
 
 							// Open envirabox when an image is clicked, telling envirabox which images are available to it.
 							?>
-							envira_galleries['<?php echo intval( $data['id'] ); ?>'] = $('.envira-gallery-<?php echo intval( $data['id'] ); ?>').envirabox(envira_gallery_options, envira_gallery_images[<?php echo intval( $data['id'] ); ?>]);
-							$('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?>').on('click', 'a.envira-gallery-link', function(e) {
+							envira_galleries['<?php echo intval( $data['id'] ); ?>'] = $('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?><?php echo esc_js( $this->get_instance_selector( $data['id'] ) ); ?> .envira-gallery-<?php echo intval( $data['id'] ); ?>').envirabox(envira_gallery_options, envira_gallery_images[<?php echo intval( $data['id'] ); ?>]);
+							$('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + '').on('click', 'a.envira-gallery-link', function(e) {
 								e.preventDefault();
 								e.stopPropagation();
 								$.envirabox.close();
-								if ($('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?> div.envira-pagination').length > 0) {
+								if ($('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + ' div.envira-pagination').length > 0) {
 									/* this exists, perhaps pagination doesn't display nav because it's only one page? */
-									var envirabox_page = ($('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?> div.envira-pagination').data('page') - 1);
+									var envirabox_page = ($('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + ' div.envira-pagination').data('page') - 1);
 								} else {
 									var envirabox_page = 0;
 								}
 
-								if ($('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?> div.envira-pagination').length > 0) {
+								if ($('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + ' div.envira-pagination').length > 0) {
 									/* this exists, perhaps pagination doesn't display nav because it's only one page? */
-									var envirabox_per_page = $('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?> div.envira-pagination').data('per-page');
+									var envirabox_per_page = $('#envira-gallery-wrap-<?php echo intval( $data['id'] ); ?>' + envira_scope_<?php echo intval( $data['id'] ); ?> + ' div.envira-pagination').data('per-page');
 								} else {
 									var envirabox_per_page = $('.envira-gallery-image').length;
 								}

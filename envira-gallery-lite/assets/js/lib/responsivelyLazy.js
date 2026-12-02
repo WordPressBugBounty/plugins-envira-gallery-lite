@@ -222,18 +222,14 @@ window.responsivelyLazy = (function () {
             container.lastSetOption = ['', 0];
         }
         if (container.lastSetOption[1] < bestSelectedOption[1]) {
-            var fireEvent = container.lastSetOption[1] === 0;
             var url = bestSelectedOption[0];
             var image = new Image();
             image.addEventListener('load', function () {
                 element.setAttribute('srcset', url);
                 element.setAttribute('src', url);
-                if (fireEvent) {
-                    var handler = container.getAttribute('data-onlazyload');
-                    if (handler !== null) {
-                        (new Function(handler).bind(container))();
-                    }
-                }
+                // Envira: upstream ran a handler attribute of the container as code here.
+                // Envira never prints one, and the observers watch every .envira-lazy
+                // element on the page, so any markup could carry one: no attribute is run.
             }, false);
             image.addEventListener('error', function () {
                 // Remember the failure so the next candidate (or the full-size

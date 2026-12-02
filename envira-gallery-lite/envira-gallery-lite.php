@@ -5,7 +5,7 @@
  * Description: Envira Gallery is a fast, easy and powerful gallery builder with lightbox, masonry and grid layouts, albums, videos, and responsive displays and more
  * Author:      Envira Gallery Team
  * Author URI:  http://enviragallery.com
- * Version:     1.17.1
+ * Version:     1.17.2
  * Requires at least: 6.3
  * Requires PHP: 7.0
  * Text Domain: envira-gallery-lite
@@ -73,7 +73,7 @@ if ( ! class_exists( 'Envira_Gallery_Lite' ) ) :
 		 *
 		 * @var string
 		 */
-		public $version = '1.17.1';
+		public $version = '1.17.2';
 
 
 		/**
@@ -618,7 +618,8 @@ if ( ! class_exists( 'Envira_Gallery_Lite' ) ) :
 			// Re-apply the gallery permission policy on any request, not only in wp-admin, so REST
 			// requests see it straight after an update. Once it has run, this is one autoloaded option read.
 			// Envira_Capabilities::maybe_upgrade_permissions() decides whether a newer policy applies.
-			if ( (int) get_option( 'envira_permissions_policy_version', 0 ) < 1 ) {
+			// Keep the number equal to Envira_Capabilities::POLICY_VERSION, or a bumped policy never runs.
+			if ( (int) get_option( 'envira_permissions_policy_version', 0 ) < 2 ) {
 				if ( ! class_exists( '\Envira\Admin\Envira_Capabilities' ) ) {
 					require_once plugin_dir_path( __FILE__ ) . 'includes/admin/capabilities.php';
 					require_once plugin_dir_path( __FILE__ ) . 'includes/admin/permissions.php';

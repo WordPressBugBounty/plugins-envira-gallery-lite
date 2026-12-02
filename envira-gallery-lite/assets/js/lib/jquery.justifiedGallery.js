@@ -227,7 +227,8 @@
         var caption = $image.attr('alt');
         if (!this.isValidCaption(caption)) caption = $entry.attr('title');
         if (this.isValidCaption(caption)) { // Create only we found something
-          $imgCaption = $('<div class="caption">' + caption + '</div>');
+          // Envira: alt/title are attribute values, insert them as text, never as HTML.
+          $imgCaption = $('<div class="caption"></div>').text(caption);
           $entry.append($imgCaption);
           $entry.data('jg.createdCaption', true);
         }

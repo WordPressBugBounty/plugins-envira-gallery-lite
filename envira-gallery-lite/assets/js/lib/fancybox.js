@@ -337,10 +337,15 @@
             M.css(c).fadeIn(G.transitionIn == "none" ? 0 : G.speedIn, v)
         }, D = function(V) {
             if (V && V.length) {
+                // Decode for display, drop any tags the decoded title spells out (DOMParser
+                // documents are inert), then escape: the title comes from data attributes
+                // and must reach the markup below as text, never as HTML.
+                var T = new DOMParser().parseFromString(B.decodeEntities(V), "text/html").body.textContent || "";
+                T = B("<div />").text(T).html();
                 if (G.titlePosition == "float") {
-                    return '<table id="envirabox-title-float-wrap" cellpadding="0" cellspacing="0"><tr><td id="envirabox-title-float-left"></td><td id="envirabox-title-float-main">' + B.decodeEntities(V) + '</td><td id="envirabox-title-float-right"></td></tr></table>'
+                    return '<table id="envirabox-title-float-wrap" cellpadding="0" cellspacing="0"><tr><td id="envirabox-title-float-left"></td><td id="envirabox-title-float-main">' + T + '</td><td id="envirabox-title-float-right"></td></tr></table>'
                 }
-                return '<div id="envirabox-title-' + G.titlePosition + '">' + B.decodeEntities(V) + "</div>"
+                return '<div id="envirabox-title-' + G.titlePosition + '">' + T + "</div>"
             }
             return false
         }, l = function() {
@@ -553,6 +558,10 @@
         if (!B(this).length) {
             return this
         }
+        // Envira: the links this call binds. A gallery group is built from these only,
+        // never from every link on the page that shares the rel value: an unbound link
+        // would bring its own options (data-envirabox) into the lightbox.
+        var Vb = B(this);
         B(this).data("envirabox", B.extend({}, V, (B.metadata ? B(this).metadata() : {}))).unbind("click.fb").bind("click.fb", function(X) {
             X.preventDefault();
             if (P) {
@@ -574,7 +583,9 @@
                         break
                     }
                 }
-                j = B('a[rel~="' + Wg + '"], area[rel~="' + Wg + '"]');
+                j = Vb.filter(function() {
+                    return (" " + (this.getAttribute("rel") || "") + " ").replace(/\s+/g, " ").indexOf(" " + Wg + " ") !== -1
+                });
                 C = j.index(this)
             }
             w();

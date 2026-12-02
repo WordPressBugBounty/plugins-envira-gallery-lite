@@ -2,9 +2,9 @@
 Contributors: enviragallery, smub
 Tags: photo gallery, image gallery, gallery, lightbox, albums
 Requires at least: 6.3
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.17.1
+Stable tag: 1.17.2
 License: GNU General Public License v2.0 or later
 
 The fastest drag & drop photo gallery plugin. Create stunning image galleries, albums, video galleries & lightbox displays in minutes — no coding!
@@ -267,6 +267,11 @@ For documentation, tutorials, and videos visit: [Envira Gallery Documentation](h
 Lite support is available on the [WordPress.org support forum](https://wordpress.org/support/plugin/envira-gallery-lite/). For priority support, [upgrade to Envira Gallery Pro](https://enviragallery.com/?utm_source=wprepo&utm_medium=link&utm_campaign=liteversion).
 
 == Changelog ==
+
+= 1.17.2 - 12.01.2026 =
+* Fixed: Security hardening on gallery captions and gallery IDs. We recommend updating.
+* Fixed: Editors can publish galleries again, instead of only submitting them for review, after the permission update in 1.16.4.
+* Fixed: Elementor's Image Lightbox no longer opens in place of the Envira lightbox when you click a gallery image.
 
 = 1.17.1 - 11.24.2026 =
 * Fixed: Image titles with special characters, such as äöü, now show correctly in the image title tooltip.

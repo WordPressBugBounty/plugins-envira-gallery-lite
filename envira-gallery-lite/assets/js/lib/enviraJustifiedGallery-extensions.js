@@ -8,48 +8,62 @@
   var justifiedGallery =  $.fn.justifiedGallery;
   var EnviraJustifiedGallery = {};
 
+  // Caption attribute -> plain text. The PHP side entity-encodes titles twice, so the
+  // attribute holds encoded text: decode it once, then drop any tags it spells out
+  // (titles are tag-stripped on save, as in envira-gallery-lite#9). DOMParser documents
+  // are inert: nothing in them loads, runs or fires an event handler.
+  var captionText = function (value) {
+    var parser = new DOMParser();
+    var decoded = parser.parseFromString(String(value), 'text/html').body.textContent || '';
+    return parser.parseFromString(decoded, 'text/html').body.textContent || '';
+  };
+
+  var displayEntryCaption = function ($entry) {
+
+      var $image = this.imgFromEntry($entry);
+      if ($image !== null && this.settings.captions) {
+        var $imgCaption = this.captionFromEntry($entry);
+
+        // Create it if it doesn't exists
+        if ($imgCaption === null) {
+
+          // .attr(), not .data(): .data() turns a digits-only title such as "101" into a
+          // number, which isValidCaption() rejects (envira-gallery-lite#378).
+          var caption = $image.attr('data-envira-caption');
+
+          if (this.isValidCaption(caption)) { // Create only we found something
+            // Insert as text: the caption attribute is never rendered as HTML.
+            $imgCaption = $('<div class="caption"></div>').text(captionText(caption));
+            $entry.append($imgCaption);
+            $entry.data('jg.createdCaption', true);
+          }
+        }
+
+        // Create events (we check again the $imgCaption because it can be still inexistent)
+        if ($imgCaption !== null) {
+          if (!this.settings.cssAnimation) $imgCaption.stop().fadeTo(0, this.settings.captionSettings.nonVisibleOpacity);
+          this.addCaptionEventsHandlers($entry);
+        }
+      } else {
+        this.removeCaptionEventsHandlers($entry);
+      }
+  };
+
   $.fn.enviraJustifiedGallery = function () {
     var obj = justifiedGallery.apply(this, arguments);
+
+    // Every matched element has its own controller: override each one, not only the first.
+    obj.each(function () {
+      var controller = $(this).data('jg.controller');
+      if (controller !== undefined) {
+        controller.displayEntryCaption = displayEntryCaption;
+      }
+    });
+
     EnviraJustifiedGallery = obj.data('jg.controller');
 
     if (EnviraJustifiedGallery !== undefined) {
-
-    EnviraJustifiedGallery.displayEntryCaption = function ($entry) {
-
-        var $image = this.imgFromEntry($entry);
-        if ($image !== null && this.settings.captions) {
-          var $imgCaption = this.captionFromEntry($entry);
-
-          // Create it if it doesn't exists
-          if ($imgCaption === null) {
-
-            // Read the raw attribute: .data() turns a title such as "101", "true", "null" or "[1]"
-            // into a number, boolean, null or JSON, which isValidCaption() rejects (no length).
-            var caption = $image.attr('data-envira-caption');
-            if ( typeof caption === 'string' ) {
-                caption = caption.replace('<', '&lt;');
-            }
-
-            if (this.isValidCaption(caption)) { // Create only we found something
-              caption = $('<textarea />').html(caption).text();
-              $imgCaption = $('<div class="caption">' + caption + '</div>');
-              $entry.append($imgCaption);
-              $entry.data('jg.createdCaption', true);
-            }
-          }
-
-          // Create events (we check again the $imgCaption because it can be still inexistent)
-          if ($imgCaption !== null) {
-            if (!this.settings.cssAnimation) $imgCaption.stop().fadeTo(0, this.settings.captionSettings.nonVisibleOpacity);
-            this.addCaptionEventsHandlers($entry);
-          }
-        } else {
-          this.removeCaptionEventsHandlers($entry);
-        }
-    };
-
-    return EnviraJustifiedGallery;
-
+      return EnviraJustifiedGallery;
     }
 
   };
