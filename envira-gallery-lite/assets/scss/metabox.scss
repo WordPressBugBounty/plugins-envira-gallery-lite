@@ -1966,3 +1966,25 @@ form#post.envira-gallery {
  * Envira Addon Upsell Modal
  */
 @import './envira-addon-upsell-modal';
+
+/**
+ * Locked (Pro-only) settings tabs and their upgrade modal.
+ */
+#envira-tabs-nav li.envira-tab-locked a {
+	opacity: 0.5;
+
+	&:hover,
+	&:focus {
+		opacity: 0.75;
+	}
+}
+
+// The modal itself is styled by ai-image-assistant-upsell.css, whose overlay is display:flex.
+.envira-locked-tab-modal[hidden] {
+	display: none;
+}
+
+// Focus moves to the card when it opens (for screen readers); no ring on a non-control.
+.envira-locked-tab-modal .envira-ia-upsell-card:focus {
+	outline: none;
+}

@@ -493,7 +493,8 @@ class Envira_Welcome {
 		);
 
 		// Hide by slug: a taxonomy another plugin adds to the gallery post type shifts the menu positions.
-		foreach ( [ 'addons', 'about-us', 'get-started', 'litevspro' ] as $page ) {
+		// Addons stays in the menu (#5243): it is how Lite users browse the addons and their upgrade plans.
+		foreach ( [ 'about-us', 'get-started', 'litevspro' ] as $page ) {
 			$item = remove_submenu_page( 'edit.php?post_type=envira', ENVIRA_LITE_SLUG . '-' . $page );
 
 			// Not added when the user lacks the filtered envira_gallery_menu_cap.

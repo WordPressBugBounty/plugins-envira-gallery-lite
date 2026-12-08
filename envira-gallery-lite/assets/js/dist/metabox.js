@@ -1211,3 +1211,90 @@ jQuery(document).ready(function ($) {
 		$upsellModalGooglePhotos.hide();
 	});
 });
+
+/**
+ * Locked (Pro-only) settings tabs: open the shared upgrade modal instead of a tab.
+ *
+ * Bound in the capture phase so it runs before the jQuery tab handler in tabs.js,
+ * which would otherwise switch to a tab panel that does not exist. Without JS the
+ * link opens the upgrade page in a new tab.
+ */
+jQuery(document).ready(function ($) {
+	var $modal = $('#envira-locked-tab-modal');
+
+	if (!$modal.length) {
+		return;
+	}
+
+	// Move it out of the metabox so the postbox h2/p rules do not restyle it; the AI Image
+	// Assistant upsell modal is appended to <body> too, and both share its stylesheet.
+	$modal.appendTo(document.body);
+
+	var $title = $('#envira-locked-tab-modal-title'),
+		$description = $('#envira-locked-tab-modal-description'),
+		$cta = $modal.find('.envira-locked-tab-modal-cta'),
+		$card = $modal.find('.envira-ia-upsell-card'),
+		lastTrigger = null;
+
+	function closeModal() {
+		if ($modal.prop('hidden')) {
+			return;
+		}
+
+		$modal.prop('hidden', true);
+
+		if (lastTrigger) {
+			lastTrigger.focus();
+			lastTrigger = null;
+		}
+	}
+
+	function openModal(link) {
+		var $link = $(link);
+
+		$title.text($link.data('envira-locked-heading') || '');
+		$description.text($link.data('envira-locked-description') || '');
+		$cta.attr('href', link.href);
+
+		lastTrigger = link;
+		$modal.prop('hidden', false);
+		$card.trigger('focus');
+	}
+
+	document.addEventListener(
+		'click',
+		function (e) {
+			var link =
+				e.target && e.target.closest
+					? e.target.closest('#envira-tabs-nav a.envira-tab-locked-link')
+					: null;
+
+			if (!link) {
+				return;
+			}
+
+			e.preventDefault();
+			e.stopPropagation();
+			openModal(link);
+		},
+		true
+	);
+
+	$modal.on('click', '[data-envira-locked-close]', function (e) {
+		e.preventDefault();
+		closeModal();
+	});
+
+	// Clicking the backdrop (the overlay itself, not the card) closes it, as in the AI upsell modal.
+	$modal.on('click', function (e) {
+		if (e.target === $modal[0]) {
+			closeModal();
+		}
+	});
+
+	$(document).on('keydown', function (e) {
+		if ('Escape' === e.key) {
+			closeModal();
+		}
+	});
+});

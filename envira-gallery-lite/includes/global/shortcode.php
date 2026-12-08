@@ -588,11 +588,67 @@ class Envira_Gallery_Shortcode {
 			$output_height = false;
 		}
 
+		// Keep the 1x file as the 1x candidate, and only claim 2x for a file that really
+		// is one: twice the width and the same shape. A smaller "2x" makes the browser
+		// halve the image's intrinsic size, which renders the gallery at half size in
+		// themes that do not pin the image width.
+		$has_retina = is_string( $image_src_retina ) && $this->is_image( $image_src_retina )
+			&& $this->common->is_valid_retina_candidate( $image_src_retina, $output_src, $data );
+
+		$lazy_placeholder = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///////yH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+		$srcset = $has_retina ? esc_url( $output_src ) . ', ' . esc_url( $image_src_retina ) . ' 2x' : esc_url( $output_src );
+
+		if ( $envira_lazy_load ) {
+			$srcset = $lazy_placeholder;
+		}
+
+		/**
+		 * Filters the srcset attribute of a gallery image.
+		 *
+		 * Same name and arguments as Envira Gallery Pro. With lazy loading on, the
+		 * value is the 1x1 placeholder: the real candidates are in data-envira-srcset.
+		 *
+		 * @since 1.18.0
+		 *
+		 * @param string $srcset           The srcset attribute value.
+		 * @param string $image_src_retina The retina URL that was considered for 2x.
+		 * @param array  $item             Gallery item.
+		 * @param mixed  $id               Gallery item ID.
+		 * @param array  $data             Gallery data.
+		 * @param int    $i                Item index.
+		 * @param bool   $is_mobile        Whether the visitor is on a mobile device.
+		 */
+		$srcset = apply_filters( 'envira_gallery_output_item_srcset', $srcset, $image_src_retina, $item, $id, $data, $i, $this->is_mobile );
+
+		// The lazy loader (responsivelyLazy.js) reads width descriptors only and skips a
+		// "2x", so this used to be a fixed "<1x> 400w, <1x> 2x" that could never select
+		// the retina file. Describe the real widths, measured from the files:
+		// $output_width is the display width, which for an uncropped item is the
+		// placeholder size, not the width of the file being advertised. A file that
+		// cannot be measured (off-site, offloaded) is listed without a descriptor.
+		$lazy_srcset = esc_url( $output_src );
+		$base_size   = $this->common->get_image_url_dimensions( $output_src, $data );
+
+		if ( $base_size ) {
+			$lazy_candidates = [ esc_url( $output_src ) . ' ' . $base_size[0] . 'w' ];
+
+			if ( $has_retina ) {
+				$retina_size = $this->common->get_image_url_dimensions( $image_src_retina, $data );
+
+				if ( $retina_size ) {
+					$lazy_candidates[] = esc_url( $image_src_retina ) . ' ' . $retina_size[0] . 'w';
+				}
+			}
+
+			$lazy_srcset = implode( ', ', $lazy_candidates );
+		}
+
 		if ( intval( $this->get_config( 'columns', $data ) ) === 0 ) {
 
 			// Automatic.
 
-			$output_item = '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . ' ' . $envira_lazy_load . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . ( $this->get_config( 'dimensions', $data ) ? ' width="' . absint( $this->get_config( 'crop_width', $data ) ) . '" height="' . absint( $this->get_config( 'crop_height', $data ) ) . '"' : '' ) . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_url( $output_src ) . ' 400w,' . esc_url( $output_src ) . ' 2x" data-envira-width="' . absint( $output_width ) . '" data-envira-height="' . absint( $output_height ) . '" srcset="' . ( ( $envira_lazy_load ) ? 'data:image/gif;base64,R0lGODlhAQABAIAAAP///////yH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' : esc_url( $image_src_retina ) . ' 2x' ) . '" data-safe-src="' . ( ( $envira_lazy_load ) ? 'data:image/gif;base64,R0lGODlhAQABAIAAAP///////yH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' : esc_url( $output_src ) ) . '" />';
+			$output_item = '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . ' ' . $envira_lazy_load . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . ( $this->get_config( 'dimensions', $data ) ? ' width="' . absint( $this->get_config( 'crop_width', $data ) ) . '" height="' . absint( $this->get_config( 'crop_height', $data ) ) . '"' : '' ) . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_attr( $lazy_srcset ) . '" data-envira-width="' . absint( $output_width ) . '" data-envira-height="' . absint( $output_height ) . '" srcset="' . esc_attr( $srcset ) . '" data-safe-src="' . ( ( $envira_lazy_load ) ? $lazy_placeholder : esc_url( $output_src ) ) . '" />';
 		} else {
 
 			// Legacy.
@@ -611,7 +667,7 @@ class Envira_Gallery_Shortcode {
 				$output_item .= '<div class="envira-lazy" data-test-width="' . absint( $output_width ) . '" data-test-height="' . absint( $output_height ) . '" style="padding-bottom:' . (float) $padding_bottom . '%;">';
 			}
 
-			$output_item .= '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . ( $this->get_config( 'dimensions', $data ) ? ' width="' . absint( $this->get_config( 'crop_width', $data ) ) . '" height="' . absint( $this->get_config( 'crop_height', $data ) ) . '"' : '' ) . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_url( $output_src ) . ' 400w,' . esc_url( $output_src ) . ' 2x" srcset="' . ( ( $envira_lazy_load ) ? 'data:image/gif;base64,R0lGODlhAQABAIAAAP///////yH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' : esc_url( $image_src_retina ) . ' 2x' ) . '" />';
+			$output_item .= '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . ( $this->get_config( 'dimensions', $data ) ? ' width="' . absint( $this->get_config( 'crop_width', $data ) ) . '" height="' . absint( $this->get_config( 'crop_height', $data ) ) . '"' : '' ) . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_attr( $lazy_srcset ) . '" srcset="' . esc_attr( $srcset ) . '" />';
 
 			if ( $envira_lazy_load ) {
 
@@ -1830,6 +1886,16 @@ class Envira_Gallery_Shortcode {
 				'src' => $image,
 				'alt' => ! empty( $item['alt'] ) ? $item['alt'] : '',
 			];
+		}
+
+		// Nothing exists above the original, so the retina pass has nothing to generate.
+		// Without this it falls through to the resize below, sized from the hidden
+		// crop_width/crop_height (or mobile_width/mobile_height) doubled, which produced
+		// a 1280x960 file for a gallery set to "Original Image". The standard pass
+		// already serves the original here on phones too, so no 2x of it can exist there
+		// either.
+		if ( 'full' === $image_size && $retina ) {
+			return apply_filters( 'envira_gallery_image_src', $image, $id, $item, $data );
 		}
 
 		// If the current layout is justified/automatic.

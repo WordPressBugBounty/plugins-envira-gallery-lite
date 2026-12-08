@@ -865,6 +865,23 @@ class Envira_Gallery_Common {
 			return $url;
 		}
 
+		// A retina copy the source cannot fill is only an upscale: softer than the
+		// original, several times the bytes, then served at 1x and scaled back down. A
+		// crop needs both sides; a proportional fit only needs the source to exceed the
+		// box on one side (a 600x900 source still makes the 320x480 fit of a 640x480
+		// box). Read from $args, after envira_gallery_resize_image_args, because that
+		// is what get_image_info() doubled the size from. Checked before the
+		// file_exists() reuse below, so an upscale written by an older version is no
+		// longer handed out either. Non-retina crops keep upscaling: layouts rely on
+		// every thumbnail having the configured aspect ratio.
+		$cannot_fill = $crop
+			? ( $orig_width < $dest_width || $orig_height < $dest_height )
+			: ( $orig_width <= $dest_width && $orig_height <= $dest_height );
+
+		if ( ! empty( $args[6] ) && $cannot_fill ) {
+			return $url;
+		}
+
 		// If the file doesn't exist yet, we need to create it.
 		if ( ! file_exists( $dest_file_name ) || ( file_exists( $dest_file_name ) && $force_overwrite ) ) {
 			// We only want to resize Media Library images, so we can be sure they get deleted correctly when appropriate.
@@ -920,10 +937,31 @@ class Envira_Gallery_Common {
 				}
 
 				// Crop the image.
-				$editor->crop( $src_x, $src_y, $src_w, $src_h, $dest_width, $dest_height );
+				$cropped = $editor->crop( $src_x, $src_y, $src_w, $src_h, $dest_width, $dest_height );
+
+				// On failure the editor still holds the uncropped original, so saving would
+				// write it under the crop's file name, and the file_exists() reuse above
+				// would then serve that file for good. Every caller handles a WP_Error by
+				// falling back to the source image; get_image_src(), rest.php and the
+				// thumbnail crop in metaboxes.php log it (crop_images() only prints it
+				// under ENVIRA_GALLERY_CROP_DEBUG, and the next front-end render logs it).
+				if ( is_wp_error( $cropped ) ) {
+					return $cropped;
+				}
 			} else {
 				// Just resize the image.
-				$editor->resize( $dest_width, $dest_height );
+				$resized = $editor->resize( $dest_width, $dest_height );
+
+				// On failure the editor still holds the original bitmap, so saving would
+				// write a re-encode of it under the larger file name. Core refuses a
+				// target that is not smaller than the source with error_getting_dimensions:
+				// the original is already the best this size can be, so serve it quietly.
+				// Any other code (image_resize_error: GD out of memory, an Imagick
+				// exception) is a real fault, returned like a failed crop so the caller
+				// logs it instead of serving originals in place of thumbnails unnoticed.
+				if ( is_wp_error( $resized ) ) {
+					return 'error_getting_dimensions' === $resized->get_error_code() ? $url : $resized;
+				}
 			}
 
 			// Save the image.
@@ -1243,6 +1281,81 @@ class Envira_Gallery_Common {
 		];
 
 		return $info;
+	}
+
+	/**
+	 * Resolve the real pixel dimensions of an image URL.
+	 *
+	 * Measures the file instead of trusting the "-WxH" suffix in its name, which
+	 * records the size that was requested rather than the size written. Memoized
+	 * per request, so the srcset builders can ask for the same URL more than once.
+	 *
+	 * @since 1.18.0
+	 *
+	 * @param string $url  Image URL.
+	 * @param array  $data Gallery data, passed through to get_image_info().
+	 * @return array|null [ width, height ] as integers, or null when they cannot be determined.
+	 */
+	public function get_image_url_dimensions( $url, $data = [] ) {
+
+		static $cache = [];
+
+		if ( empty( $url ) || ! is_string( $url ) ) {
+			return null;
+		}
+
+		if ( ! array_key_exists( $url, $cache ) ) {
+			// Width 1 only satisfies get_image_info()'s "some size was given" check;
+			// nothing is resized, only the original's measurements are read back.
+			$info = $this->get_image_info( [ $url, 1, 0, false, 'c', 100, false, $data ] );
+
+			$cache[ $url ] = ( ! is_wp_error( $info ) && ! empty( $info['orig_width'] ) && ! empty( $info['orig_height'] ) )
+				? [ (int) $info['orig_width'], (int) $info['orig_height'] ]
+				: null;
+		}
+
+		return $cache[ $url ];
+	}
+
+	/**
+	 * Decide whether one image URL is a valid 2x candidate for another.
+	 *
+	 * Too small and the browser halves the image's intrinsic size for no extra
+	 * detail; a different shape gets squashed into the 1x file's box.
+	 *
+	 * @since 1.18.0
+	 *
+	 * @param string $retina_url The candidate 2x URL.
+	 * @param string $base_url   The 1x URL it would accompany.
+	 * @param array  $data       Gallery data, passed through to get_image_info().
+	 * @return bool
+	 */
+	public function is_valid_retina_candidate( $retina_url, $base_url, $data = [] ) {
+
+		if ( empty( $retina_url ) || empty( $base_url ) || $retina_url === $base_url ) {
+			return false;
+		}
+
+		$retina_size = $this->get_image_url_dimensions( $retina_url, $data );
+		$base_size   = $this->get_image_url_dimensions( $base_url, $data );
+
+		if ( ! $retina_size || ! $base_size ) {
+			return false;
+		}
+
+		// Allow for rounding: with cropping off, the 1x and the 2x are proportional fits
+		// rounded to whole pixels on their own, so a true 2x can come out a pixel or two
+		// short of twice the 1x (a 1000x1405 source fits 640x480 at 342x480 but 1280x960
+		// at 683x960). Anything shorter is not a 2x.
+		if ( $retina_size[0] < ( $base_size[0] * 2 ) - 2 ) {
+			return false;
+		}
+
+		$base_ratio   = $base_size[0] / $base_size[1];
+		$retina_ratio = $retina_size[0] / $retina_size[1];
+
+		// Allow a couple of percent, since a crop rounds to whole pixels.
+		return abs( $base_ratio - $retina_ratio ) <= ( $base_ratio * 0.02 );
 	}
 
 	/**

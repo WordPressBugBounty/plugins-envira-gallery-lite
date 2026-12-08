@@ -515,5 +515,67 @@
 			if ($(element).parent().parent().hasClass('envira-addon-not-installed'))
 				$(element).text(envira_gallery_addons.install);
 		}
+
+		// Upgrade modal: "Upgrade Now" opens the upgrade page in a new tab and, like WPForms, opens a
+		// follow-up modal on this tab at the same time, so it is waiting when the user comes back.
+		const $upgradeModal = $('#envira-upgrade-modal');
+		let upgradeLastFocus = null;
+
+		function enviraOpenUpgradeModal() {
+			upgradeLastFocus = document.activeElement;
+			$upgradeModal.removeAttr('hidden');
+			$('body').addClass('envira-upgrade-modal-open');
+			$upgradeModal.find('.envira-upgrade-modal-ok').trigger('focus');
+		}
+
+		function enviraCloseUpgradeModal() {
+			$upgradeModal.attr('hidden', 'hidden');
+			$('body').removeClass('envira-upgrade-modal-open');
+			if (upgradeLastFocus && upgradeLastFocus.focus) {
+				upgradeLastFocus.focus();
+			}
+		}
+
+		if ($upgradeModal.length) {
+			// Don't prevent the default: the link must still open in its new tab.
+			$('#envira-addons').on('click', '.envira-upgrade-modal-trigger', function () {
+				enviraOpenUpgradeModal();
+			});
+
+			$upgradeModal.on('click', '[data-envira-upgrade-modal-close]', function (e) {
+				e.preventDefault();
+				enviraCloseUpgradeModal();
+			});
+
+			// Bind on the document, not the modal (#5243): clicking non-focusable
+			// dialog text (heading/paragraph) moves focus to <body>, so a keydown
+			// bound to the modal never receives Escape. The handler no-ops while the
+			// modal is hidden.
+			$(document).on('keydown', function (e) {
+				if ($upgradeModal.attr('hidden')) {
+					return;
+				}
+
+				if ('Escape' === e.key) {
+					enviraCloseUpgradeModal();
+					return;
+				}
+
+				// Keep keyboard focus inside the dialog.
+				if ('Tab' === e.key) {
+					const $focusable = $upgradeModal.find('a[href], button').filter(':visible'),
+						first = $focusable.get(0),
+						last = $focusable.get($focusable.length - 1);
+
+					if (e.shiftKey && document.activeElement === first) {
+						e.preventDefault();
+						last.focus();
+					} else if (!e.shiftKey && document.activeElement === last) {
+						e.preventDefault();
+						first.focus();
+					}
+				}
+			});
+		}
 	});
 })(jQuery);

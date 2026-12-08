@@ -418,7 +418,7 @@
                 z.show()
             }
         }, v = function() {
-            if (!B.support.opacity) {
+            if (B.support && B.support.opacity === false) {
                 m.get(0).style.removeProperty("filter");
                 M.get(0).style.removeProperty("filter")
             }
@@ -802,7 +802,7 @@
                 }
             })
         }
-        if (!B.support.opacity) {
+        if (B.support && B.support.opacity === false) {
             M.addClass("envirabox-ie")
         }
         if (S) {

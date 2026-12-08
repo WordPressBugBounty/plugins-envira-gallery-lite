@@ -314,8 +314,99 @@ class Envira_Gallery_Addons {
 					</div>
 				</div>
 				<?php
+				// Printed in the footer, outside .wrap, so core's common.js doesn't move admin notices into the modal.
+				add_action( 'admin_footer', [ $this, 'upgrade_modal' ] );
 			} // Close unlicensed addons
 			?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Name of the cheapest plan that unlocks an addon, for the badge on its unlicensed card.
+	 *
+	 * Mirrors the license tiers in the Pro plugin: "advanced" addons need Pro, "basic" addons
+	 * (and Social, see GH #3709) need Plus, and every other addon comes with any license.
+	 *
+	 * @since 1.18.0
+	 *
+	 * @param object $addon Addon data from the get-addons-data API.
+	 * @return string Translated plan name.
+	 */
+	public function get_addon_plan_label( $addon ) {
+
+		$categories = isset( $addon->categories ) ? (array) $addon->categories : [];
+
+		if ( in_array( 'advanced', $categories, true ) ) {
+			return __( 'Pro', 'envira-gallery-lite' );
+		}
+
+		if ( in_array( 'basic', $categories, true ) || ( isset( $addon->slug ) && 'envira-social' === $addon->slug ) ) {
+			return __( 'Plus', 'envira-gallery-lite' );
+		}
+
+		return __( 'Basic', 'envira-gallery-lite' );
+	}
+
+	/**
+	 * Outputs the follow-up modal opened when the user clicks "Upgrade Now".
+	 *
+	 * @since 1.18.0
+	 */
+	public function upgrade_modal() {
+
+		$whitelabel = apply_filters( 'envira_whitelabel', false );
+		$name       = $whitelabel ? __( 'Pro', 'envira-gallery-lite' ) : __( 'Envira Gallery Pro', 'envira-gallery-lite' );
+		$utm        = [
+			'utm_source'   => 'liteplugin',
+			'utm_medium'   => 'addonspage',
+			'utm_campaign' => 'upgrademodal',
+		];
+		?>
+		<div id="envira-upgrade-modal" class="envira-upgrade-modal" hidden>
+			<div class="envira-upgrade-modal-backdrop" data-envira-upgrade-modal-close></div>
+			<div class="envira-upgrade-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="envira-upgrade-modal-title">
+				<svg class="envira-upgrade-modal-icon" width="48" height="48" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="12" fill="currentColor"/><rect x="10.75" y="10" width="2.5" height="8" rx="1" fill="#fff"/><circle cx="12" cy="6.75" r="1.6" fill="#fff"/></svg>
+				<h2 id="envira-upgrade-modal-title">
+					<?php
+					/* translators: %s: product name, e.g. "Envira Gallery Pro". */
+					echo esc_html( sprintf( __( 'Thanks for your interest in %s!', 'envira-gallery-lite' ), $name ) );
+					?>
+				</h2>
+				<?php if ( ! $whitelabel ) : ?>
+					<p>
+						<?php
+						printf(
+							/* translators: %s: support page URL. */
+							wp_kses_post( __( 'If you have any questions or issues just <a href="%s" target="_blank" rel="noopener noreferrer">let us know</a>.', 'envira-gallery-lite' ) ),
+							esc_url( add_query_arg( $utm, 'https://enviragallery.com/support/' ) )
+						);
+						?>
+					</p>
+				<?php endif; ?>
+				<p>
+					<?php
+					printf(
+						/* translators: %1$s: settings page URL, %2$s: product name, e.g. "Envira Gallery Pro". */
+						wp_kses_post( __( 'After purchasing a license, just <strong>enter your license key on the <a href="%1$s">Settings page</a></strong>. This will let your site automatically upgrade to %2$s! (Don\'t worry, all your galleries and settings will be preserved.)', 'envira-gallery-lite' ) ),
+						esc_url( admin_url( 'edit.php?post_type=envira&page=envira-gallery-settings' ) ),
+						esc_html( $name )
+					);
+					?>
+				</p>
+				<?php if ( ! $whitelabel ) : ?>
+					<p>
+						<?php
+						printf(
+							/* translators: %s: documentation URL. */
+							wp_kses_post( __( 'Check out <a href="%s" target="_blank" rel="noopener noreferrer">our documentation</a> for step-by-step instructions.', 'envira-gallery-lite' ) ),
+							esc_url( add_query_arg( $utm, 'https://enviragallery.com/docs/' ) )
+						);
+						?>
+					</p>
+				<?php endif; ?>
+				<button type="button" class="button envira-button-dark envira-upgrade-modal-ok" data-envira-upgrade-modal-close><?php esc_html_e( 'OK', 'envira-gallery-lite' ); ?></button>
+			</div>
 		</div>
 		<?php
 	}
@@ -549,13 +640,13 @@ class Envira_Gallery_Addons {
 			// If the Addon is unlicensed, show the upgrade button.
 			if ( ! $is_licensed ) {
 				?>
-				<div class="envira-addon-active envira-addon-message">
+				<div class="envira-addon-unlicensed envira-addon-message">
 					<div class="interior">
 						<div class="envira-addon-upgrade">
-							<a href="<?php echo esc_url( $addon->upgrade_url ); ?>" target="_blank" class="button envira-button-dark envira-addon-upgrade-button"  rel="<?php echo esc_attr( $plugin_basename ); ?>">
+							<span class="envira-addon-plan-badge"><?php echo esc_html( $this->get_addon_plan_label( $addon ) ); ?></span>
+							<a href="<?php echo esc_url( $addon->upgrade_url ); ?>" target="_blank" rel="noopener noreferrer" class="button envira-button-dark envira-addon-upgrade-button envira-upgrade-modal-trigger">
 								<?php esc_html_e( 'Upgrade Now', 'envira-gallery-lite' ); ?>
 							</a>
-							<span class="spinner envira-gallery-spinner"></span>
 						</div>
 					</div>
 				</div>

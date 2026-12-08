@@ -210,6 +210,18 @@ window.responsivelyLazy = (function () {
             }
         }
 
+        // No candidate covers the box: take the widest one that has not failed,
+        // with its real width. data-envira-src is the 1x file, and its fake width
+        // of 999999 also replaced a retina file that was already showing.
+        if (bestSelectedOption === null) {
+            for (var k = optionsCount - 1; k >= 0; k--) {
+                if (!failedUrls[options[k][0]]) {
+                    bestSelectedOption = options[k];
+                    break;
+                }
+            }
+        }
+
         if (bestSelectedOption === null) {
             bestSelectedOption = [element.getAttribute('data-envira-src'), 999999];
         }

@@ -4,7 +4,7 @@ Tags: photo gallery, image gallery, gallery, lightbox, albums
 Requires at least: 6.3
 Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.17.2
+Stable tag: 1.18.0
 License: GNU General Public License v2.0 or later
 
 The fastest drag & drop photo gallery plugin. Create stunning image galleries, albums, video galleries & lightbox displays in minutes — no coding!
@@ -267,6 +267,13 @@ For documentation, tutorials, and videos visit: [Envira Gallery Documentation](h
 Lite support is available on the [WordPress.org support forum](https://wordpress.org/support/plugin/envira-gallery-lite/). For priority support, [upgrade to Envira Gallery Pro](https://enviragallery.com/?utm_source=wprepo&utm_medium=link&utm_campaign=liteversion).
 
 == Changelog ==
+
+= 1.18.0 - 12.08.2026 =
+* Changed: A redesigned Addons page that makes it clearer what each addon does and how to get it.
+* Added: Pro-only settings tabs open a window that explains what upgrading adds.
+* Fixed: Galleries serve real high-resolution images to retina screens and no longer create retina copies that are never used.
+* Fixed: Lazy-loaded images load the largest available size when none is wide enough, instead of a blurry small one.
+* Fixed: The lightbox no longer switches to its old Internet Explorer mode on some sites.
 
 = 1.17.2 - 12.01.2026 =
 * Fixed: Security hardening on gallery captions and gallery IDs. We recommend updating.

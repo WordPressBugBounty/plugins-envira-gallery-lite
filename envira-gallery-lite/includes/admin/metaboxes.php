@@ -88,18 +88,8 @@ class Envira_Gallery_Metaboxes {
 		add_action( 'envira_gallery_tab_lightbox', [ $this, 'lightbox_tab' ] );
 		add_action( 'envira_gallery_tab_misc', [ $this, 'misc_tab' ] );
 
+		// Pro-only tabs: listed in the nav as locked, they open the upgrade modal instead of a panel.
 		add_filter( 'envira_gallery_tab_nav', [ $this, 'lite_tabs' ] );
-		add_action( 'envira_gallery_tab_mobile', [ $this, 'lite_mobile_tab' ] );
-		add_action( 'envira_gallery_tab_videos', [ $this, 'lite_videos_tab' ] );
-		add_action( 'envira_gallery_tab_social', [ $this, 'lite_social_tab' ] );
-		add_action( 'envira_gallery_tab_tags', [ $this, 'lite_tags_tab' ] );
-		add_action( 'envira_gallery_tab_animations', [ $this, 'lite_animations_tab' ] );
-		add_action( 'envira_gallery_tab_pagination', [ $this, 'lite_pagination_tab' ] );
-		add_action( 'envira_gallery_tab_comments', [ $this, 'lite_comments_tab' ] );
-		add_action( 'envira_gallery_tab_search', [ $this, 'lite_search_tab' ] );
-		add_action( 'envira_gallery_tab_submissions', [ $this, 'lite_submissions_tab' ] );
-		add_action( 'envira_gallery_tab_related_galleries', [ $this, 'lite_related_galleries_tab' ] );
-		add_action( 'envira_gallery_tab_payment', [ $this, 'lite_payment_tab' ] );
 
 		// Save Gallery.
 		add_action( 'save_post', [ $this, 'save_meta_boxes' ], 10, 2 );
@@ -225,6 +215,12 @@ class Envira_Gallery_Metaboxes {
 		// Load necessary metabox styles.
 		wp_register_style( $this->base->plugin_slug . '-metabox-style', plugins_url( 'assets/css/metabox.css', $this->base->file ), [], $this->base->version );
 		wp_enqueue_style( $this->base->plugin_slug . '-metabox-style' );
+
+		// The locked-tab upgrade modal reuses the AI Image Assistant upsell modal styles.
+		// No-op re-register when Envira_AI_Image_Assistant_Upsell already registered the handle.
+		if ( ! empty( $this->get_locked_tabs() ) ) {
+			wp_enqueue_style( 'envira-ai-image-assistant-upsell', plugins_url( 'assets/css/ai-image-assistant-upsell.css', $this->base->file ), [], $this->base->version );
+		}
 
 		// Fire a hook to load in custom metabox styles.
 		do_action( 'envira_gallery_metabox_styles' );
@@ -559,8 +555,9 @@ class Envira_Gallery_Metaboxes {
 		$this->base->load_admin_partial(
 			'metabox-gallery-settings',
 			[
-				'post' => $post,
-				'tabs' => $this->get_envira_tab_nav(),
+				'post'        => $post,
+				'tabs'        => $this->get_envira_tab_nav(),
+				'locked_tabs' => $this->get_locked_tabs(),
 			]
 		);
 	}
@@ -1375,495 +1372,82 @@ class Envira_Gallery_Metaboxes {
 	 */
 	public function lite_tabs( $tabs ) {
 
-		$tabs['mobile']            = __( 'Mobile', 'envira-gallery-lite' );
-		$tabs['videos']            = __( 'Videos', 'envira-gallery-lite' );
-		$tabs['social']            = __( 'Social', 'envira-gallery-lite' );
-		$tabs['tags']              = __( 'Tags', 'envira-gallery-lite' );
-		$tabs['animations']        = __( 'Animations', 'envira-gallery-lite' );
-		$tabs['pagination']        = __( 'Pagination', 'envira-gallery-lite' );
-		$tabs['comments']          = __( 'Comments', 'envira-gallery-lite' );
-		$tabs['search']            = __( 'Search', 'envira-gallery-lite' );
-		$tabs['submissions']       = __( 'Submissions', 'envira-gallery-lite' );
-		$tabs['related_galleries'] = __( 'Related Galleries', 'envira-gallery-lite' );
-		$tabs['payment']           = __( 'Payment', 'envira-gallery-lite' );
+		foreach ( $this->get_locked_tabs() as $id => $tab ) {
+			$tabs[ $id ] = $tab['title'];
+		}
+
 		return $tabs;
 	}
 
 	/**
-	 * Callback for displaying the settings UI for the Mobile tab.
+	 * Pro-only settings tabs shown locked in Lite.
 	 *
-	 * @since 1.3.2
+	 * Each one is listed in the tab nav but has no panel: clicking it opens the
+	 * shared "PRO Feature" modal (metabox-gallery-settings.php).
 	 *
-	 * @param object $post The current post object.
+	 * @since 1.18.0
+	 *
+	 * @return array Tab id => [ 'title', 'feature', 'description' ].
 	 */
-	public function lite_mobile_tab( $post ) {
+	public function get_locked_tabs() {
 
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/responsive-icon.png' ); ?>" width="35" height="35" />
-			<h2>Customize A Unique Mobile Experience With Envira Pro!</h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagemobile', 'mobilefeaturesimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/mobile.jpg' ); ?>" /></a>
-				</div>
-			</div>
-			<p>Build responsive WordPress galleries that work on mobile, tablet and desktop devices. You can even customize all aspects of your user's mobile gallery display experience to be different than desktop.</p>
-			<p><strong>Bonus:</strong> Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.</p>
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagemobile', 'upgradetoenviragallerypro' ) ); ?>" target="_blank" class="button button-primary">Upgrade To Envira Pro</a>
-			</div>
-		</div>
-
-		<?php
-	}
-	/**
-	 * Lite: Callback for displaying the settings UI for the Mobile tab.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_videos_tab( $post ) {
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/videos-icon.png' ); ?>" width="35" height="35" />
-			<h2>Add Video To Your Galleries With Envira Pro!</h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videosaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/videos-addon.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p>Video platform integrations allow you to add more video sources for your galleries. We’ve added integrations with all the most popular video sharing and video hosting providers.</p>
-			<div class="two-column-list">
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">Self-hosted Videos</a> (MP4)</li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">YouTube</a> (with playlist and custom start time support)</li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">Vimeo</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">Instagram</a> Feed Videos</li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">Instagram</a> IGTV</li>
-				</ul>
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">Twitch</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">VideoPress</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">DailyMotion</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">TikTok</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagevideos', 'videoplatformlinks' ) ); ?>" rel="noopener noreferrer">Google Photos</a></li>
-					<li><strong>...and more!</strong></li>
-				</ul>
-			</div>
-			<p><strong>Bonus:</strong> Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.</p>
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagevideos', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary">Upgrade To Envira Pro</a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Callback for displaying the settings UI for the Mobile tab.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_social_tab( $post ) {
-
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/social-icon.png' ); ?>" width="35" height="35" />
-			<h2>Have Users Share With Envira Pro!</h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'socialsharingaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/socialsharing.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p>You can add social sharing buttons to your Gallery images and Lightbox images. Encourage your users to share your content via:</p>
-			<div class="two-column-list">
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'socialsharinglinks' ) ); ?>">Facebook</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'socialsharinglinks' ) ); ?>">Twitter</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'socialsharinglinks' ) ); ?>">PInterest</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'socialsharinglinks' ) ); ?>">LinkedIn</a></li>
-				</ul>
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'socialsharinglinks' ) ); ?>">WhatsApp</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesocial', 'socialsharinglinks' ) ); ?>">Email</a></li>
-					<li><strong>...and more!</strong></li>
-				</ul>
-			</div>
-			<p><strong>Bonus:</strong> Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.</p>
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagesocial', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary">Upgrade To Envira Pro</a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Callback for displaying the settings UI for the Mobile tab.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_tags_tab( $post ) {
-
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/tags-icon.png' ); ?>" width="35" height="35" />
-			<h2>Tag And Filter Images With Envira Pro!</h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagetags', 'tagsaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/tags-addon.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p>By upgrading to Envira Gallery Pro, you can add Tags to your gallery images (and categories to Albums). Allow users to filter your galleries by tag and so much more!</p>
-
-			<p><strong>Bonus:</strong> Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.</p>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagetags', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary">Upgrade To Envira Pro</a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Callback for displaying the settings UI for the Mobile tab.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_animations_tab( $post ) {
-
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/animations-icon.png' ); ?>" width="35" height="35" />
-			<h2>Animate your galleries</h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpageanimations', 'animationsaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/animations-addon.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p>By upgrading to Envira Gallery Pro, you can add Animations to your gallery.</p>
-
-			<p><strong>Bonus:</strong> Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.</p>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpageanimations', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary">Upgrade To Envira Pro</a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Callback for displaying the settings UI for the Mobile tab.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_pagination_tab( $post ) {
-
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/pagination-icon.png' ); ?>" width="35" />
-			<h2>Improve Large Gallery Experiences With Envira Pro!</h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagepagination', 'paginationaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/pagination-addon.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p>If you have a lot of photos in your gallery, you can split your Gallery across multiple pages! Customize a variety of aspects including how many items are shown per page, button text, left/right arrows, and more.</p>
-			<p>Available pagination options include:</p>
-			<div class="two-column-list">
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagepagination', 'bypageajaxorstandard', '#envira-pagination-click-ajax' ) ); ?>">By Page (Ajax Or Standard)</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagepagination', 'onscroll', '#envira-pagination-scroll' ) ); ?>">On Scroll</a></li>
-				</ul>
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagepagination', 'clickmorebutton' ) ); ?>">Click More Button</a> (with customizable text)</li>
-					<li><strong>...and more!</strong></li>
-				</ul>
-			</div>
-			<p><strong>Bonus:</strong> Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.</p>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagepagination', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary">Upgrade To Envira Pro</a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Callback for displaying the settings UI for the Comments tab.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_comments_tab( $post ) {
-
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/comments-icon.png' ); ?>" width="35" />
-			<h2 class="upgrade-to-pro">Increase user engagement with the comments addon</h2>
-		</div>
-
-		<div class="upgrade-content ">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagecomments', 'commentsaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/comments-addon.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p></p>
-			<p>Available comments options include:</p>
-			<div class="two-column-list">
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagecomments', 'galleries', '#envira-comments-galleries' ) ); ?>">Galleries and Albums</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagecomments', 'visibility', '#envira-comments-visibility' ) ); ?>">Show/Hide Comments Panel</a></li>
-				</ul>
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagecomments', 'moderation' ) ); ?>">Comments Moderation</a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagecomments', 'likes' ) ); ?>">Show Likes</a></li>
-				</ul>
-			</div>
-			<p class="upsell-comments"><strong>Bonus:</strong> Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.</p>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagecomments', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary">Upgrade To Envira Pro</a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Callback for displaying the settings UI for the Search tab.
-	 *
-	 * @since 1.9.2
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_search_tab( $post ) {
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/search-icon.png' ); ?>" width="35" />
-			<h2><?php esc_html_e( 'Search images with Envira Pro', 'envira-gallery-lite' ); ?></h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesearch', 'searchaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/search-addon.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p><?php esc_html_e( 'Upgrade to Envira Gallery Pro to unlock advanced search capabilities, making it effortless for users to find their favorite images in your galleries!', 'envira-gallery-lite' ); ?></p>
-
-			<?php
-			printf(
-				'<p><strong>%s</strong> %s <span class="envira-green">%s</span> %s.</p>',
-				esc_html__( 'Bonus:', 'envira-gallery-lite' ),
-				esc_html__( 'Envira Lite users get a discount code for', 'envira-gallery-lite' ),
-				esc_html__( '50% off', 'envira-gallery-lite' ),
-				esc_html__( 'regular price', 'envira-gallery-lite' )
-			);
-			?>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagesearch', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary"><?php esc_html_e( 'Upgrade To Envira Pro', 'envira-gallery-lite' ); ?></a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Callback for displaying the settings UI for the Submissions tab.
-	 *
-	 * @since 1.13.4
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_submissions_tab( $post ) {
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/submissions-icon.png' ); ?>" width="35" />
-			<h2><?php esc_html_e( 'Let visitors upload their own photos with Envira Pro', 'envira-gallery-lite' ); ?></h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesubmissions', 'submissionsaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/frontend-submissions-upsell.png' ); ?>" /></a>
-				</div>
-			</div>
-			<p><?php esc_html_e( 'Turn any gallery into a two-way experience. Visitors upload their own photos directly into your gallery — no account, no login required. Collect event photos, run contests, or build a community gallery in minutes.', 'envira-gallery-lite' ); ?></p>
-			<p><?php esc_html_e( 'Available submissions options include:', 'envira-gallery-lite' ); ?></p>
-			<div class="two-column-list">
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesubmissions', 'moderation' ) ); ?>"><?php esc_html_e( 'Hold-for-Moderation or Auto-Approve', 'envira-gallery-lite' ); ?></a></li>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesubmissions', 'spamprotection' ) ); ?>"><?php esc_html_e( 'Built-in Spam Protection', 'envira-gallery-lite' ); ?></a></li>
-				</ul>
-				<ul>
-					<li><a target="_blank" href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagesubmissions', 'gutenbergblock' ) ); ?>"><?php esc_html_e( 'Gutenberg Block or Shortcode', 'envira-gallery-lite' ); ?></a></li>
-					<li><strong><?php esc_html_e( '...and more!', 'envira-gallery-lite' ); ?></strong></li>
-				</ul>
-			</div>
-
-			<?php
-			printf(
-				'<p><strong>%s</strong> %s <span class="envira-green">%s</span> %s.</p>',
-				esc_html__( 'Bonus:', 'envira-gallery-lite' ),
-				esc_html__( 'Envira Lite users get a discount code for', 'envira-gallery-lite' ),
-				esc_html__( '50% off', 'envira-gallery-lite' ),
-				esc_html__( 'regular price', 'envira-gallery-lite' )
-			);
-			?>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagesubmissions', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary"><?php esc_html_e( 'Upgrade To Envira Pro', 'envira-gallery-lite' ); ?></a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Upsell tab for the Related Galleries addon.
-	 *
-	 * @since 1.10.0
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_related_galleries_tab( $post ) {
-
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/related-galleries-icon.png' ); ?>" width="35" alt="" />
-			<h2><?php esc_html_e( 'Show Visitors More of Your Galleries', 'envira-gallery-lite' ); ?></h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagerelatedgalleries', 'relatedgalleriesaddonimage' ) ); ?>" target="_blank">
-						<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/related-galleries-addon.png' ); ?>" alt="<?php esc_attr_e( 'Related Galleries Addon Banner Image', 'envira-gallery-lite' ); ?>" />
-					</a>
-				</div>
-			</div>
-			<p><?php esc_html_e( 'By upgrading to Envira Gallery Pro, you can automatically show visitors related galleries at the end of every gallery. No setup required — activate and it works everywhere.', 'envira-gallery-lite' ); ?></p>
-
-			<?php
-			printf(
-				'<p><strong>%1$s</strong> %2$s</p>',
-				esc_html__( 'Bonus:', 'envira-gallery-lite' ),
-				wp_kses(
-					__( 'Envira Lite users get a discount code for <span class="envira-green">50% off</span> regular price.', 'envira-gallery-lite' ),
-					[
-						'span' => [
-							'class' => [],
-						],
-					]
-				)
-			);
-			?>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagerelatedgalleries', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary">
-					<?php esc_html_e( 'Upgrade To Envira Pro', 'envira-gallery-lite' ); ?>
-				</a>
-			</div>
-		</div>
-
-		<?php
-	}
-
-	/**
-	 * Lite: Callback for displaying the settings UI for the Payment tab.
-	 *
-	 * @since 1.12.7
-	 *
-	 * @param object $post The current post object.
-	 */
-	public function lite_payment_tab( $post ) {
-		?>
-
-		<div class="upgrade-header">
-			<img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/payment-icon.png' ); ?>" width="35" height="35" alt="" />
-			<h2><?php esc_html_e( 'Sell your photos with Envira Pro', 'envira-gallery-lite' ); ?></h2>
-		</div>
-
-		<div class="upgrade-content">
-			<div class="hero-image-exterior">
-				<div class="interior">
-					<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( 'https://enviragallery.com/lite', 'adminpagepayment', 'paymentaddonimage' ) ); ?>" target="_blank"><img src="<?php echo esc_url( trailingslashit( ENVIRA_LITE_URL ) . 'assets/images/payment-addon.png' ); ?>" alt="<?php esc_attr_e( 'Upgrade to Envira Gallery Pro to sell your photos', 'envira-gallery-lite' ); ?>" /></a>
-				</div>
-			</div>
-			<p><?php esc_html_e( 'Upgrade to Envira Gallery Pro to sell images straight from your galleries with secure, Stripe-powered payments — no third-party marketplace required.', 'envira-gallery-lite' ); ?></p>
-			<div class="two-column-list">
-				<ul>
-					<li><?php esc_html_e( 'Stripe-powered checkout', 'envira-gallery-lite' ); ?></li>
-					<li><?php esc_html_e( 'Sell images in multiple sizes', 'envira-gallery-lite' ); ?></li>
-					<li><?php esc_html_e( 'Set your own price per image', 'envira-gallery-lite' ); ?></li>
-				</ul>
-				<ul>
-					<li><?php esc_html_e( 'Instant, secure downloads after purchase', 'envira-gallery-lite' ); ?></li>
-					<li><?php esc_html_e( 'Track orders from your dashboard', 'envira-gallery-lite' ); ?></li>
-					<li><strong><?php esc_html_e( '...and more!', 'envira-gallery-lite' ); ?></strong></li>
-				</ul>
-			</div>
-
-			<?php
-			printf(
-				'<p><strong>%s</strong> %s <span class="envira-green">%s</span> %s.</p>',
-				esc_html__( 'Bonus:', 'envira-gallery-lite' ),
-				esc_html__( 'Envira Lite users get a discount code for', 'envira-gallery-lite' ),
-				esc_html__( '50% off', 'envira-gallery-lite' ),
-				esc_html__( 'regular price', 'envira-gallery-lite' )
-			);
-			?>
-
-			<div class="cta-buttons">
-				<a href="<?php echo esc_url( Envira_Gallery_Common_Admin::get_instance()->get_upgrade_link( false, 'adminpagepayment', 'upgradetoenviraprobutton' ) ); ?>" target="_blank" class="button button-primary"><?php esc_html_e( 'Upgrade To Envira Pro', 'envira-gallery-lite' ); ?></a>
-			</div>
-		</div>
-
-		<?php
+		return [
+			'mobile'            => [
+				'title'       => __( 'Mobile', 'envira-gallery-lite' ),
+				'feature'     => __( 'Mobile Settings', 'envira-gallery-lite' ),
+				'description' => __( 'Build responsive galleries that work on mobile, tablet and desktop, with a mobile display you can customize separately from desktop.', 'envira-gallery-lite' ),
+			],
+			'videos'            => [
+				'title'       => __( 'Videos', 'envira-gallery-lite' ),
+				'feature'     => __( 'Gallery Videos', 'envira-gallery-lite' ),
+				'description' => __( 'Add self-hosted, YouTube, Vimeo, Instagram, Twitch, TikTok and other videos to your galleries.', 'envira-gallery-lite' ),
+			],
+			'social'            => [
+				'title'       => __( 'Social', 'envira-gallery-lite' ),
+				'feature'     => __( 'Social Sharing', 'envira-gallery-lite' ),
+				'description' => __( 'Let visitors share your images on Facebook, Pinterest, X, LinkedIn, WhatsApp and email.', 'envira-gallery-lite' ),
+			],
+			'tags'              => [
+				'title'       => __( 'Tags', 'envira-gallery-lite' ),
+				'feature'     => __( 'Gallery Tags', 'envira-gallery-lite' ),
+				'description' => __( 'Tag your images and let visitors filter galleries by tag.', 'envira-gallery-lite' ),
+			],
+			'animations'        => [
+				'title'       => __( 'Animations', 'envira-gallery-lite' ),
+				'feature'     => __( 'Gallery Animations', 'envira-gallery-lite' ),
+				'description' => __( 'Bring galleries to life with entrance and hover animations.', 'envira-gallery-lite' ),
+			],
+			'pagination'        => [
+				'title'       => __( 'Pagination', 'envira-gallery-lite' ),
+				'feature'     => __( 'Gallery Pagination', 'envira-gallery-lite' ),
+				'description' => __( 'Split large galleries into pages, with numbered links, a load more button or infinite scroll.', 'envira-gallery-lite' ),
+			],
+			'comments'          => [
+				'title'       => __( 'Comments', 'envira-gallery-lite' ),
+				'feature'     => __( 'Image Comments', 'envira-gallery-lite' ),
+				'description' => __( 'Add comments and likes to your galleries and albums, with comment moderation.', 'envira-gallery-lite' ),
+			],
+			'search'            => [
+				'title'       => __( 'Search', 'envira-gallery-lite' ),
+				'feature'     => __( 'Gallery Search', 'envira-gallery-lite' ),
+				'description' => __( 'Make it effortless for visitors to find their favorite images in your galleries with advanced search.', 'envira-gallery-lite' ),
+			],
+			'submissions'       => [
+				'title'       => __( 'Submissions', 'envira-gallery-lite' ),
+				'feature'     => __( 'Frontend Submissions', 'envira-gallery-lite' ),
+				'description' => __( 'Let visitors upload their own photos into your galleries, no account needed, with moderation or auto-approve.', 'envira-gallery-lite' ),
+			],
+			'related_galleries' => [
+				'title'       => __( 'Related Galleries', 'envira-gallery-lite' ),
+				'feature'     => __( 'Related Galleries', 'envira-gallery-lite' ),
+				'description' => __( 'Automatically show visitors related galleries at the end of every gallery.', 'envira-gallery-lite' ),
+			],
+			'payment'           => [
+				'title'       => __( 'Payment', 'envira-gallery-lite' ),
+				'feature'     => __( 'Gallery Payments', 'envira-gallery-lite' ),
+				'description' => __( 'Sell your images in multiple sizes, at your own prices, with a Stripe-powered checkout.', 'envira-gallery-lite' ),
+			],
+		];
 	}
 
 	/**
