@@ -889,15 +889,15 @@ class Envira_Rest {
 						}
 
 						// Get the random WordPress defined image size.
-						$src = wp_get_attachment_image_src( $id, $image_size );
+						$src = $this->common->get_attachment_image_src_on_disk( $id, $image_size );
 					} else {
 						// Get the requested WordPress defined image size.
-						$src = wp_get_attachment_image_src( $id, $image_size );
+						$src = $this->common->get_attachment_image_src_on_disk( $id, $image_size );
 					}
 				} else {
 
 					$isize = $this->find_clostest_size( $data ) !== '' ? $this->find_clostest_size( $data ) : 'full';
-					$src   = apply_filters( 'envira_gallery_default_image_src', wp_get_attachment_image_src( $id, $isize ), $id, $item, $data, $mobile );
+					$src   = apply_filters( 'envira_gallery_default_image_src', $this->common->get_attachment_image_src_on_disk( $id, $isize ), $id, $item, $data, $mobile );
 
 				}
 			} else {

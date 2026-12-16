@@ -453,13 +453,30 @@ class Envira_Gallery_Shortcode {
 			$item['thumb'] = false;
 		}
 
-		// Reserve intrinsic aspect-ratio before JS layout fires to reduce CLS.
-		$item_width  = ! empty( $item['width'] ) ? absint( $item['width'] ) : 0;
-		$item_height = ! empty( $item['height'] ) ? absint( $item['height'] ) : 0;
-		if ( ( 0 === $item_width || 0 === $item_height ) && $this->get_config( 'crop', $data ) ) {
-			$item_width  = absint( $this->get_config( 'crop_width', $data ) );
-			$item_height = absint( $this->get_config( 'crop_height', $data ) );
+		// Determine/confirm the width/height of the image.
+		// $placeholder should hold it but not for instagram.
+		if ( 'mobile' === $this->is_mobile && ! $this->get_config( 'mobile', $data ) ) { // if the user is viewing on mobile AND user unchecked 'Create Mobile Gallery Images?' in mobile tab.
+			$output_src = $item['src'];
+		} elseif ( $this->get_config( 'crop', $data ) ) { // the user has selected the image to be cropped.
+			$output_src = $imagesrc;
+		} elseif ( $this->get_config( 'image_size', $data ) && $imagesrc ) { // use the image being provided thanks to the user selecting a unique image size.
+			$output_src = $imagesrc;
+		} elseif ( ! empty( $item['width'] ) ) {
+			$output_src = $item['src'];
+		} elseif ( ! empty( $placeholder[0] ) ) {
+			$output_src = $placeholder[0];
+		} else {
+			$output_src = false;
 		}
+
+		// A WordPress image size is served as that size's own file, whose shape a hard
+		// crop changes, so the tile is sized from that file, not from the gallery's crop
+		// box or the original (#5805). Null for Envira's own crop size and for 'full'.
+		$served_size = $this->get_served_file_size( $id, $output_src, $data );
+
+		// Reserve intrinsic aspect-ratio before JS layout fires to reduce CLS.
+		list( $item_width, $item_height ) = $this->get_wrapper_size( $id, $item, $data, $served_size );
+
 		$item_style = 'padding-left: ' . $padding . 'px; padding-bottom: ' . $this->get_config( 'margin', $data ) . 'px; padding-right: ' . $padding . 'px;';
 		if ( $item_width > 0 && $item_height > 0 ) {
 			$item_style .= " aspect-ratio: {$item_width} / {$item_height};";
@@ -548,22 +565,6 @@ class Envira_Gallery_Shortcode {
 		// Check if user has lazy loading on - if so, we add the css class.
 		$envira_lazy_load = intval( $this->get_config( 'lazy_loading', $data ) ) === 1 ? 'envira-lazy' : '';
 
-		// Determine/confirm the width/height of the image.
-		// $placeholder should hold it but not for instagram.
-		if ( 'mobile' === $this->is_mobile && ! $this->get_config( 'mobile', $data ) ) { // if the user is viewing on mobile AND user unchecked 'Create Mobile Gallery Images?' in mobile tab.
-			$output_src = $item['src'];
-		} elseif ( $this->get_config( 'crop', $data ) ) { // the user has selected the image to be cropped.
-			$output_src = $imagesrc;
-		} elseif ( $this->get_config( 'image_size', $data ) && $imagesrc ) { // use the image being provided thanks to the user selecting a unique image size.
-			$output_src = $imagesrc;
-		} elseif ( ! empty( $item['width'] ) ) {
-			$output_src = $item['src'];
-		} elseif ( ! empty( $placeholder[0] ) ) {
-			$output_src = $placeholder[0];
-		} else {
-			$output_src = false;
-		}
-
 		if ( $this->get_config( 'crop', $data ) && $this->get_config( 'crop_width', $data ) && $this->get_config( 'image_size', $data ) !== 'full' ) {
 			$output_width = $this->get_config( 'crop_width', $data );
 		} elseif ( intval( $this->get_config( 'columns', $data ) ) !== 0 && $this->get_config( 'image_size', $data ) && $this->get_config( 'image_size', $data ) !== 'full' && $this->get_config( 'crop_width', $data ) && $this->get_config( 'crop_height', $data ) ) {
@@ -586,6 +587,22 @@ class Envira_Gallery_Shortcode {
 			$output_height = $placeholder[2];
 		} else {
 			$output_height = false;
+		}
+
+		// The lazy-load box and the Automatic layout read these: for a WordPress image
+		// size they are the served file's, not the crop box or the medium placeholder (#5805).
+		if ( $served_size ) {
+			$output_width  = $served_size[0];
+			$output_height = $served_size[1];
+		}
+
+		// "Set Dimensions on Images": the crop box for Envira's own size, the served
+		// file's size for a WordPress image size (#5805).
+		$dimension_attrs = '';
+		if ( $this->get_config( 'dimensions', $data ) ) {
+			$dimension_attrs = $served_size
+				? ' width="' . absint( $served_size[0] ) . '" height="' . absint( $served_size[1] ) . '"'
+				: ' width="' . absint( $this->get_config( 'crop_width', $data ) ) . '" height="' . absint( $this->get_config( 'crop_height', $data ) ) . '"';
 		}
 
 		// Keep the 1x file as the 1x candidate, and only claim 2x for a file that really
@@ -648,7 +665,7 @@ class Envira_Gallery_Shortcode {
 
 			// Automatic.
 
-			$output_item = '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . ' ' . $envira_lazy_load . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . ( $this->get_config( 'dimensions', $data ) ? ' width="' . absint( $this->get_config( 'crop_width', $data ) ) . '" height="' . absint( $this->get_config( 'crop_height', $data ) ) . '"' : '' ) . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_attr( $lazy_srcset ) . '" data-envira-width="' . absint( $output_width ) . '" data-envira-height="' . absint( $output_height ) . '" srcset="' . esc_attr( $srcset ) . '" data-safe-src="' . ( ( $envira_lazy_load ) ? $lazy_placeholder : esc_url( $output_src ) ) . '" />';
+			$output_item = '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . ' ' . $envira_lazy_load . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . $dimension_attrs . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_attr( $lazy_srcset ) . '" data-envira-width="' . absint( $output_width ) . '" data-envira-height="' . absint( $output_height ) . '" srcset="' . esc_attr( $srcset ) . '" data-safe-src="' . ( ( $envira_lazy_load ) ? $lazy_placeholder : esc_url( $output_src ) ) . '" />';
 		} else {
 
 			// Legacy.
@@ -667,7 +684,7 @@ class Envira_Gallery_Shortcode {
 				$output_item .= '<div class="envira-lazy" data-test-width="' . absint( $output_width ) . '" data-test-height="' . absint( $output_height ) . '" style="padding-bottom:' . (float) $padding_bottom . '%;">';
 			}
 
-			$output_item .= '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . ( $this->get_config( 'dimensions', $data ) ? ' width="' . absint( $this->get_config( 'crop_width', $data ) ) . '" height="' . absint( $this->get_config( 'crop_height', $data ) ) . '"' : '' ) . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_attr( $lazy_srcset ) . '" srcset="' . esc_attr( $srcset ) . '" />';
+			$output_item .= '<img id="envira-gallery-image-' . sanitize_html_class( $id ) . '" class="envira-gallery-image envira-gallery-image-' . $i . $gallery_theme . '" data-envira-index="' . $i . '" src="' . esc_url( $output_src ) . '"' . $dimension_attrs . ' data-envira-src="' . esc_url( $output_src ) . '" data-envira-gallery-id="' . absint( $data['id'] ) . '" data-envira-item-id="' . esc_attr( $id ) . '" data-envira-caption="' . $caption . '" alt="' . esc_attr( $item['alt'] ) . '" title="' . $image_title . '" ' . apply_filters( 'envira_gallery_output_image_attr', '', $id, $item, $data, $i ) . ' itemprop="thumbnailUrl" data-envira-srcset="' . esc_attr( $lazy_srcset ) . '" srcset="' . esc_attr( $srcset ) . '" />';
 
 			if ( $envira_lazy_load ) {
 
@@ -1851,16 +1868,16 @@ class Envira_Gallery_Shortcode {
 					}
 
 					// Get the random WordPress defined image size.
-					$src = wp_get_attachment_image_src( $id, $image_size );
+					$src = $this->common->get_attachment_image_src_on_disk( $id, $image_size );
 				} else {
 					// Get the requested WordPress defined image size.
-					$src = wp_get_attachment_image_src( $id, $image_size );
+					$src = $this->common->get_attachment_image_src_on_disk( $id, $image_size );
 				}
 			} elseif ( ! $retina ) {
 
 				$isize = $this->find_clostest_size( $data ) !== '' ? $this->find_clostest_size( $data ) : 'full';
 				$isize = ( 'full' === $image_size ) ? 'full' : $isize;
-				$src   = apply_filters( 'envira_gallery_retina_image_src', wp_get_attachment_image_src( $id, $isize ), $id, $item, $data, $this->is_mobile );
+				$src   = apply_filters( 'envira_gallery_retina_image_src', $this->common->get_attachment_image_src_on_disk( $id, $isize ), $id, $item, $data, $this->is_mobile );
 			} else {
 				$src = apply_filters( 'envira_gallery_retina_image_src', wp_get_attachment_image_src( $id, 'full' ), $id, $item, $data, $this->is_mobile );
 			}
@@ -2039,6 +2056,128 @@ class Envira_Gallery_Shortcode {
 		} else {
 			return apply_filters( 'envira_gallery_image_src', $resized_image, $id, $item, $data );
 		}
+	}
+
+	/**
+	 * Whether the gallery's Image Size is Envira's own size, the only one Envira crops.
+	 *
+	 * A WordPress image size is served as that size's file even when a "Crop Images?"
+	 * from an earlier setting is still saved: the crop fields are hidden for it (#5805).
+	 *
+	 * @since 1.18.1
+	 *
+	 * @param array $data Gallery data.
+	 * @return bool
+	 */
+	public function is_envira_crop_size( $data ) {
+		$image_size = $this->get_config( 'image_size', $data );
+
+		return empty( $image_size ) || 'default' === $image_size;
+	}
+
+	/**
+	 * Pixel size of the file a gallery item is served as, for a WordPress image size.
+	 *
+	 * Returns null for Envira's own size (sized from the crop box) and for 'full' (the
+	 * original), and for anything that is not a Media Library image. The file is measured
+	 * first: get_image_url_dimensions() is memoized, and the same URL is measured again
+	 * for the lazy-load srcset, so this adds no file read. A file that cannot be measured
+	 * (offloaded media) is looked up by file name in the attachment's metadata, which
+	 * records the original and every WordPress size.
+	 *
+	 * @since 1.18.1
+	 *
+	 * @param int|string   $id   Attachment ID.
+	 * @param string|false $url  URL of the file being served.
+	 * @param array        $data Gallery data.
+	 * @return array{0: int, 1: int}|null [ width, height ].
+	 */
+	public function get_served_file_size( $id, $url, $data ) {
+		$image_size = $this->get_config( 'image_size', $data );
+
+		if ( empty( $url ) || ! is_string( $url ) || $this->is_envira_crop_size( $data ) || 'full' === $image_size ) {
+			return null;
+		}
+
+		if ( ! is_numeric( $id ) || ! wp_attachment_is_image( (int) $id ) ) {
+			return null;
+		}
+
+		$measured = $this->common->get_image_url_dimensions( $url, $data );
+
+		if ( is_array( $measured ) && $measured[0] > 0 && $measured[1] > 0 ) {
+			return [ (int) $measured[0], (int) $measured[1] ];
+		}
+
+		$meta = wp_get_attachment_metadata( (int) $id );
+
+		if ( ! is_array( $meta ) ) {
+			return null;
+		}
+
+		$name = wp_basename( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+
+		if ( ! empty( $meta['file'] ) && wp_basename( $meta['file'] ) === $name && ! empty( $meta['width'] ) && ! empty( $meta['height'] ) ) {
+			return [ (int) $meta['width'], (int) $meta['height'] ];
+		}
+
+		if ( ! empty( $meta['sizes'] ) && is_array( $meta['sizes'] ) ) {
+			foreach ( $meta['sizes'] as $size ) {
+				if ( isset( $size['file'], $size['width'], $size['height'] ) && $size['file'] === $name && $size['width'] > 0 && $size['height'] > 0 ) {
+					return [ (int) $size['width'], (int) $size['height'] ];
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Width and height the item wrapper's aspect-ratio is built from.
+	 *
+	 * The shape the tile actually displays, in this order: the served file for a WordPress
+	 * image size (#5805); the crop box when Envira crops (its own 'default' size with
+	 * "Crop Images?" on); the attachment itself, so 'full' and an uncropped 'default' follow
+	 * the real image instead of the width/height stored on the item, which older galleries
+	 * carry stale (Pro #5717 / PR #5733); then the stored item sizes, the only real ones for
+	 * items that are not Media Library images. Mobile gallery images keep the stored sizes or
+	 * crop box, as before.
+	 *
+	 * @since 1.18.1
+	 *
+	 * @param int|string                 $id          Attachment ID.
+	 * @param array                      $item        Gallery item.
+	 * @param array                      $data        Gallery data.
+	 * @param array{0: int, 1: int}|null $served_size Result of get_served_file_size().
+	 * @return array{0: int, 1: int} [ width, height ]; zeros when unknown.
+	 */
+	public function get_wrapper_size( $id, $item, $data, $served_size ) {
+		if ( $served_size ) {
+			return [ (int) $served_size[0], (int) $served_size[1] ];
+		}
+
+		$stored = [
+			! empty( $item['width'] ) ? absint( $item['width'] ) : 0,
+			! empty( $item['height'] ) ? absint( $item['height'] ) : 0,
+		];
+
+		if ( $this->get_config( 'crop', $data ) && $this->is_envira_crop_size( $data ) ) {
+			$crop = [ absint( $this->get_config( 'crop_width', $data ) ), absint( $this->get_config( 'crop_height', $data ) ) ];
+
+			return $crop[0] > 0 && $crop[1] > 0 ? $crop : $stored;
+		}
+
+		$mobile_images = 'mobile' === $this->is_mobile && $this->get_config( 'mobile', $data );
+
+		if ( ! $mobile_images && is_numeric( $id ) && wp_attachment_is_image( (int) $id ) ) {
+			$meta = wp_get_attachment_metadata( (int) $id );
+
+			if ( is_array( $meta ) && ! empty( $meta['width'] ) && ! empty( $meta['height'] ) ) {
+				return [ (int) $meta['width'], (int) $meta['height'] ];
+			}
+		}
+
+		return $stored;
 	}
 
 	/**

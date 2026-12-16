@@ -941,6 +941,22 @@ function envira_gallery_sortable($) {
  * @since 1.3.1.3
  */
 (function ($) {
+	// Reject HEIC when the server can't convert it (flag set in plupload_init).
+	if (typeof plupload !== 'undefined') {
+		plupload.addFileFilter('envira_heic_check', function (enabled, file, cb) {
+			if (enabled && /\.hei[cf]$/i.test(file.name)) {
+				this.trigger('Error', {
+					code: plupload.FILE_EXTENSION_ERROR,
+					message: pluploadL10n.unsupported_image,
+					file: file
+				});
+				cb(false);
+				return;
+			}
+			cb(true);
+		});
+	}
+
 	$(function () {
 		if (typeof uploader !== 'undefined') {
 			// Change "Select Files" button in the pluploader to "Select Files from Your Computer"

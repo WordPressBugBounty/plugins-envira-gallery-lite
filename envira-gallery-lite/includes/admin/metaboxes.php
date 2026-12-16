@@ -380,6 +380,15 @@ class Envira_Gallery_Metaboxes {
 		// Build an array of supported file types for Plupload.
 		$supported_file_types = Envira_Gallery_Common::get_instance()->get_supported_filetypes();
 
+		// WP 6.7+ converts HEIC to JPEG on upload; block HEIC in JS when the server can't.
+		if ( function_exists( 'wp_is_heic_image_mime_type' ) ) {
+			$supported_file_types[]                 = [
+				'title'      => __( 'Image Files', 'envira-gallery-lite' ),
+				'extensions' => 'heic,heif',
+			];
+			$params['filters']['envira_heic_check'] = ! wp_image_editor_supports( [ 'mime_type' => 'image/heic' ] );
+		}
+
 		// Assign supported file types and return.
 		$params['filters']['mime_types'] = $supported_file_types;
 

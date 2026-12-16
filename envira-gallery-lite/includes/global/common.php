@@ -1284,6 +1284,57 @@ class Envira_Gallery_Common {
 	}
 
 	/**
+	 * Get an attachment image src, falling back to the full size when the requested
+	 * intermediate size is listed in the attachment metadata but its file is gone from disk.
+	 *
+	 * Cleanup plugins and manual deletion leave such sizes behind. The gallery srcset uses
+	 * the sized file as its only 1x candidate, so a missing sized file rendered a blank
+	 * image (envira-gallery-plugin#5811).
+	 *
+	 * The fallback applies only when the sized URL is served from this site's uploads (an
+	 * offload plugin rewrites it to its own host, where the file exists) and the attachment's
+	 * own file is on local disk.
+	 *
+	 * @since 1.18.1
+	 *
+	 * @param int    $id   Attachment ID.
+	 * @param string $size WordPress image size name.
+	 * @return array|false wp_get_attachment_image_src() result.
+	 */
+	public function get_attachment_image_src_on_disk( $id, $size ) {
+
+		$src = wp_get_attachment_image_src( $id, $size );
+
+		// Index 3 is true only for an intermediate size; the full size has nothing to fall back to.
+		if ( empty( $src[3] ) || empty( $src[0] ) || ! is_string( $size ) ) {
+			return $src;
+		}
+
+		$uploads = wp_get_upload_dir();
+		$baseurl = empty( $uploads['baseurl'] ) ? '' : trailingslashit( set_url_scheme( $uploads['baseurl'], 'http' ) );
+
+		if ( '' === $baseurl || 0 !== strpos( set_url_scheme( $src[0], 'http' ), $baseurl ) ) {
+			return $src;
+		}
+
+		$file         = get_attached_file( $id );
+		$intermediate = image_get_intermediate_size( $id, $size );
+
+		// Never stat a stream-wrapped path (s3:// etc.): an unhealthy remote blocks the request.
+		if ( ! $file || empty( $intermediate['file'] ) || preg_match( '#^[a-z][a-z0-9+.\-]*://#i', $file ) || ! is_file( $file ) ) {
+			return $src;
+		}
+
+		if ( is_file( path_join( dirname( $file ), $intermediate['file'] ) ) ) {
+			return $src;
+		}
+
+		$full = wp_get_attachment_image_src( $id, 'full' );
+
+		return $full ? $full : $src;
+	}
+
+	/**
 	 * Resolve the real pixel dimensions of an image URL.
 	 *
 	 * Measures the file instead of trusting the "-WxH" suffix in its name, which

@@ -230,6 +230,12 @@ class Capabilities {
 		}
 
 		foreach ( (array) $caps as $cap ) {
+			// Only non-empty strings can name a capability; anything else
+			// (null, int, array) would throw a TypeError in validate().
+			if ( ! is_string( $cap ) || '' === $cap ) {
+				continue;
+			}
+
 			$validated = $this->validate( $cap, $id );
 			if ( $validated ) {
 				return $validated;
@@ -299,13 +305,25 @@ class Capabilities {
 	 *
 	 * @since 1.13.0
 	 *
-	 * @param array  $caps    WP-accumulated capability array.
-	 * @param string $cap     The capability being checked.
-	 * @param int    $user_id User ID performing the check.
-	 * @param array  $args    Extra arguments (args[0] = gallery ID).
+	 * The parameters are deliberately untyped: this callback runs on every
+	 * capability check on the site, and core passes whatever the caller gave
+	 * current_user_can()/user_can(), including null, ints and arrays. A typed
+	 * signature turned those harmless checks into a TypeError fatal.
+	 *
+	 * @param mixed $caps    WP-accumulated capability array.
+	 * @param mixed $cap     The capability being checked.
+	 * @param mixed $user_id User ID performing the check.
+	 * @param mixed $args    Extra arguments (args[0] = gallery ID).
 	 * @return array
 	 */
-	public function filter_map_meta_cap( array $caps, string $cap, int $user_id, array $args ): array {
+	public function filter_map_meta_cap( $caps, $cap, $user_id = 0, $args = [] ): array {
+		$caps = (array) $caps;
+
+		if ( ! is_string( $cap ) || '' === $cap ) {
+			return $caps; // Not a capability name, so not an Envira meta cap.
+		}
+
+		$args     = (array) $args;
 		$meta_cap = $this->get_meta_cap( $cap );
 
 		if ( empty( $meta_cap ) ) {
