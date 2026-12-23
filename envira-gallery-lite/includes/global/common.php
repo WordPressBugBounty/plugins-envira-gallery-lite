@@ -830,23 +830,8 @@ class Envira_Gallery_Common {
 			$args[2] = ( null === $args[2] ) ? null : absint( $args[2] );
 		}
 
-		// Don't resize images that don't belong to this site's URL.
-		// Strip ?lang=fr from blog's URL - WPML adds this on.
-		// and means our next statement fails.
-		if ( is_multisite() ) {
-			$site_url = preg_replace( '/\?.*/', '', network_site_url() );
-		} else {
-			$site_url = preg_replace( '/\?.*/', '', get_bloginfo( 'url' ) );
-		}
-
-		// WPML check - if there is a /fr or any domain in the url, then remove that from the $site_url.
-		if ( defined( 'ICL_LANGUAGE_CODE' ) ) {
-			if ( strpos( $site_url, '/' . ICL_LANGUAGE_CODE ) !== false ) {
-				$site_url = str_replace( '/' . ICL_LANGUAGE_CODE, '', $site_url );
-			}
-		}
-
-		if ( strpos( $url, $site_url ) === false ) {
+		// Don't resize images that don't belong to this site.
+		if ( ! $this->is_site_image_url( $url ) ) {
 			return $url;
 		}
 
@@ -1112,6 +1097,94 @@ class Envira_Gallery_Common {
 				'envira-gallery-error-uploads-unresolved',
 			]
 		);
+	}
+
+	/**
+	 * Removes the language prefixes ("/fr") that WPML or qTranslate add to a site URL.
+	 *
+	 * @since 1.18.1
+	 *
+	 * @param string $site_url  Site URL.
+	 * @param array  $languages Language codes in use.
+	 * @return string
+	 */
+	public function strip_language_prefixes( $site_url, $languages ) {
+		foreach ( (array) $languages as $language ) {
+			if ( ! is_string( $language ) || '' === $language ) {
+				continue;
+			}
+			if ( false !== strpos( $site_url, '/' . $language ) ) {
+				$site_url = str_replace( '/' . $language, '', $site_url );
+			}
+		}
+
+		return $site_url;
+	}
+
+	/**
+	 * Whether an image URL belongs to this site, so Envira may crop it.
+	 *
+	 * The old check compared the URL with network_site_url() on multisite, which is not
+	 * where a subsite serves its uploads (a subsite in a path, WordPress in its own
+	 * directory, or a mapped domain), so no subsite image was cropped. It also used a
+	 * substring match, so a foreign URL that carried the site URL in its query string
+	 * passed. The URL now counts when it starts with the site URL, the home URL or the
+	 * uploads URL (the latter only on this site's own host, so uploads moved to a CDN
+	 * host are still left alone).
+	 *
+	 * @since 1.18.1
+	 *
+	 * @param string $url Image URL.
+	 * @return bool
+	 */
+	public function is_site_image_url( $url ) {
+		if ( ! is_string( $url ) || '' === $url ) {
+			return false;
+		}
+
+		// The historical base URL. A subsite uses its own site_url(), not network_site_url(),
+		// which is wrong for remapped domains.
+		if ( ! is_multisite() ) {
+			$site_url = get_bloginfo( 'url' );
+		} else {
+			$site_url = is_main_site() ? network_site_url() : site_url();
+		}
+
+		// WPML / qTranslate add a language prefix (/fr) to it; uploads carry none.
+		$languages = [];
+		if ( defined( 'ICL_LANGUAGE_CODE' ) ) {
+			$languages[] = ICL_LANGUAGE_CODE;
+		}
+		if ( function_exists( 'qtrans_getLanguage' ) ) {
+			$languages[] = qtrans_getLanguage();
+		}
+		// Strip ?lang=fr too - WPML adds this on.
+		$site_url = $this->strip_language_prefixes( preg_replace( '/\?.*/', '', $site_url ), $languages );
+
+		$local_hosts = array_filter(
+			[
+				wp_parse_url( home_url(), PHP_URL_HOST ),
+				wp_parse_url( site_url(), PHP_URL_HOST ),
+			]
+		);
+
+		$bases       = [ $site_url, home_url() ];
+		$uploads_url = wp_get_upload_dir()['baseurl'];
+		// Only an uploads URL on this site's own host: one moved to another host (a CDN
+		// through upload_url_path) keeps being left alone, as it was before.
+		if ( ! empty( $uploads_url ) && in_array( wp_parse_url( $uploads_url, PHP_URL_HOST ), $local_hosts, true ) ) {
+			$bases[] = $uploads_url;
+		}
+
+		$schemeless_url = preg_replace( '#^[a-z][a-z0-9+.-]*:#i', '', $url );
+		foreach ( $bases as $base ) {
+			$base = preg_replace( '#^[a-z][a-z0-9+.-]*:#i', '', trailingslashit( preg_replace( '/\?.*/', '', (string) $base ) ) );
+			if ( '//' !== $base && 0 === strpos( $schemeless_url, $base ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
